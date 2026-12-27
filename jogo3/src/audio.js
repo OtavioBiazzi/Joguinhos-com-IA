@@ -5,29 +5,33 @@ let _ctx;
 export const ctx = () => _ctx ||= new AudioContext({ latencyHint: 'interactive' });
 export const acordar = () => ctx().resume();
 export const decodificar = (ab) => ctx().decodeAudioData(ab);
-const atrasoSaida = () => ctx().outputLatency || ctx().baseLatency || 0;
+export const atrasoSaida = () => ctx().outputLatency || ctx().baseLatency || 0;
 const RATE = 24000;
 
 export class Mic {
   constructor() { this.nivel = 0; this.pedacos = null; this.ouvintes = new Set(); }
   get vivo() { return this.stream?.getAudioTracks()[0]?.readyState === 'live'; }
   // Várias telas pedem o microfone ao mesmo tempo: todas esperam a mesma abertura.
-  abrir() { return this.abrindo ??= this.ligar().finally(() => { this.abrindo = null; }); }
+  abrir() {
+    if (this.abrindo) return this.abrindo;
+    const p = this.abrindo = this.ligar().finally(() => { if (this.abrindo === p) this.abrindo = null; }); return p;
+  }
   async ligar(deNovo) {
-    if (this.vivo) return; this.fechar();
+    if (this.vivo) return; this.desmontar(); const ger = this.ger, valer = (s) => { if (ger === this.ger) return s; s?.getTracks().forEach((t) => t.stop()); throw Object.assign(new Error('O microfone foi trocado'), { name: 'Trocado' }); };
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador só libera o microfone em https ou localhost');
     const semFone = !ajustes.fone, audio = { echoCancellation: semFone, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
     const pedir = (id) => navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...(id ? { deviceId: { exact: id } } : {}) } });
-    try { this.stream = await pedir(ajustes.mic); }
+    let s;
+    try { s = valer(await pedir(ajustes.mic)); }
     catch (e) {
-      if (!ajustes.mic || e.name === 'NotAllowedError') throw e;
+      if (!ajustes.mic || ['NotAllowedError', 'Trocado'].includes(e.name)) throw e;
       // O navegador às vezes troca o código do aparelho: procura o mesmo microfone pelo nome.
-      this.stream = await pedir(); const igual = ajustes.micNome && (await listarMics()).find((d) => d.label === ajustes.micNome);
-      if (igual) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = await pedir(igual.deviceId); salvar({ mic: igual.deviceId }); }
+      s = valer(await pedir()); const igual = ajustes.micNome && (await listarMics()).find((d) => d.label === ajustes.micNome);
+      if (igual) { s.getTracks().forEach((t) => t.stop()); s = valer(await pedir(igual.deviceId)); salvar({ mic: igual.deviceId }); }
     }
-    const faixa = this.stream.getAudioTracks()[0]; faixa.onended = () => { this.fechar(); dispatchEvent(new Event('mic-caiu')); };
+    this.stream = s; const faixa = s.getAudioTracks()[0]; faixa.onended = () => { this.fechar(); dispatchEvent(new Event('mic-caiu')); };
     const c = ctx();
-    await c.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url));
+    await c.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url)); valer(s);
     this.src = c.createMediaStreamSource(this.stream);
     this.no = new AudioWorkletNode(c, 'captura', { numberOfOutputs: 1 });
     const mudo = c.createGain(); mudo.gain.value = 0;
@@ -42,7 +46,7 @@ export class Mic {
     this.chegou = false; this.ouvir(ajustes.ouvirMic && ajustes.fone);
     // Alguns aparelhos abrem sem mandar som na primeira vez. Se vier só vazio, fecha e abre de novo, sozinho.
     for (let i = 0; i < 24 && !this.chegou && c.state === 'running'; i++) await new Promise((r) => setTimeout(r, 50));
-    if (!this.chegou && c.state === 'running' && !deNovo) { this.fechar(); return this.ligar(true); }
+    valer(s); if (!this.chegou && c.state === 'running' && !deNovo) { this.desmontar(); return this.ligar(true); }
   }
   // Ouvir a própria voz: só com fone, senão dá microfonia.
   ouvir(v) { this.retorno?.gain.setTargetAtTime(v ? .9 : 0, ctx().currentTime, .02); }
@@ -62,7 +66,9 @@ export class Mic {
     const out = (await off.startRendering()).getChannelData(0);
     return Int16Array.from(out, (v) => Math.max(-1, Math.min(1, v)) * 32767);
   }
-  fechar() {
+  // Fechar também cancela uma abertura que ainda está no meio.
+  fechar() { this.ger = (this.ger || 0) + 1; this.abrindo = null; this.desmontar(); }
+  desmontar() {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.src?.disconnect(); this.no?.disconnect(); this.retorno?.disconnect();
     this.retorno = this.stream = this.src = this.no = this.pedacos = null; this.nivel = 0;
@@ -105,7 +111,7 @@ export const EFEITOS = [['', 'Normal'], ['cinema', 'Cinema'], ['eco', 'Eco'], ['
 export const AJUSTE = [['ganho', 'Volume', -18, 18, 'dB'], ['grave', 'Grave', -14, 14, 'dB'], ['agudo', 'Agudo', -14, 14, 'dB'], ['tom', 'Tom', -10, 10, ''], ['eco', 'Eco', 0, 100, '%']];
 export const limparAjuste = (a) => { const o = {}; for (const [k, , min, max] of AJUSTE) { const v = Math.max(min, Math.min(max, Number(a?.[k]) || 0)); if (v) o[k] = v; } return Object.keys(o).length ? o : null; };
 function salao(c, s, curva = 3) { const n = c.sampleRate * s | 0, ir = c.createBuffer(2, n, c.sampleRate), v = c.createConvolver(); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** curva; } v.buffer = ir; return v; }
-function efeito({ fx, aj }, destino) {
+export function efeito({ fx, aj }, destino) {
   const c = ctx(), ent = c.createGain(), osc = []; let saida = destino;
   if (aj) { // vem depois do efeito: grave, agudo, eco e volume, com trava pra não estourar
     const g = c.createGain(), b = c.createBiquadFilter(), t = c.createBiquadFilter(), lim = c.createDynamicsCompressor(); b.type = 'lowshelf'; b.frequency.value = 220; b.gain.value = aj.grave || 0; t.type = 'highshelf'; t.frequency.value = 3200; t.gain.value = aj.agudo || 0;

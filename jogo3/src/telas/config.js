@@ -70,6 +70,6 @@ export function abrirConfig({ aba = 'Perfil', depois } = {}) {
   let ok = false;
   const d = modal(depois ? 'Primeiro, quem é você?' : 'Configurações', [!depois && abas, corpo], { wide: true });
   d.classList.add('config'); if (!depois) d.classList.add('fixa'); abrir(aba);
-  d.addEventListener('close', () => { cancelAnimationFrame(raf); if (!['gravar', 'papagaio'].includes(sala.estado?.fase)) mic.fechar(); aplicar(); });
+  d.addEventListener('close', () => { cancelAnimationFrame(raf); if (sala.estado?.fase !== 'papagaio' && !document.querySelector('.gravar')) mic.fechar(); aplicar(); });
   if (!ajustes.nome) d.querySelector('#nome')?.focus();
 }

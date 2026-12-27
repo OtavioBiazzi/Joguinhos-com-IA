@@ -172,15 +172,15 @@ const contarPraTela = () => downloads.dispatchEvent(new Event('mudou'));
 export function baixarMod(mod, file, onProgress = () => {}, { avulso } = {}) {
   let a = andando.get(file.id);
   if (!a) {
-    a = { id: file.id, key: 'gb:' + file.id, nome: mod.title, ouvintes: new Set(), v: 0, ctl: new AbortController(), avulso: !!avulso }; andando.set(file.id, a); a.cancelar = () => a.ctl.abort();
-    a.p = baixarAgora(mod, file, (v) => { a.v = v; a.ouvintes.forEach((f) => f(v)); contarPraTela(); }, a.ctl.signal).finally(() => { andando.delete(file.id); contarPraTela(); });
+    a = { id: file.id, key: 'gb:' + file.id, nome: mod.title, ouvintes: new Set(), v: 0, ctl: new AbortController(), avulso: !!avulso }; andando.set(file.id, a); a.cancelar = () => a.ctl.abort(); const controle = {}; a.trocar = () => controle.trocar?.();
+    a.p = baixarAgora(mod, file, (v) => { a.v = v; a.ouvintes.forEach((f) => f(v)); contarPraTela(); }, a.ctl.signal, controle).finally(() => { andando.delete(file.id); contarPraTela(); });
     a.p.then((m) => { if (a.avulso) downloads.dispatchEvent(new CustomEvent('pronto', { detail: m })); }, () => {});
   } else if (!avulso) a.avulso = false;
   a.ouvintes.add(onProgress); onProgress(a.v); contarPraTela(); return a.p;
 }
-async function baixarAgora(mod, file, onProgress, signal) {
+async function baixarAgora(mod, file, onProgress, signal, controle) {
   const info = chaveGb(mod, file), ja = await packs.get(info.key); if (ja) return ja;
-  const blob = await baixar(file, onProgress, signal); onProgress(1); return importar(blob, info);
+  const blob = await baixar(file, onProgress, signal, controle); onProgress(1); return importar(blob, info);
 }
 
 export async function carregarCena(key, sceneId) {
