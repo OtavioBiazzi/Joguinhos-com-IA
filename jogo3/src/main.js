@@ -8,9 +8,10 @@ import { telaPapagaio } from './telas/papagaio.js';
 import { conversa, alternar } from './conversa.js';
 import { criar } from './telas/criar.js';
 import { biblioteca, abrirCatalogo, fecharCatalogo } from './telas/biblioteca.js';
-import { telaSala, telaPapeis } from './telas/sala.js';
+import { telaSala, telaPapeis, telaEspera } from './telas/sala.js';
 import { telaGravar } from './telas/gravar.js';
 import { telaAssistir } from './telas/assistir.js';
+import { ligarBandeja } from './bandeja.js';
 import { dublagens } from './telas/dublagens.js';
 
 const FASES = { sala: ['Sala', telaSala], papeis: ['Papéis', telaPapeis], gravar: ['Gravar', telaGravar], assistir: ['Assistir', telaAssistir], papagaio: ['Papagaio', telaPapagaio] };
@@ -28,14 +29,14 @@ function cabecalho() {
       h('button.perfil', { onclick: () => abrirConfig(), 'aria-label': 'Perfil e microfone' }, avatar(ajustes, 46, .3))));
 }
 function mostrar(nova, f) {
-  if (chave !== nova) { atual?.sair?.(); chave = nova; atual = f(); put(palco, atual); scrollTo(0, 0); }
+  if (chave !== nova) { atual?.sair?.(); chave = nova; atual = f(); put(palco, atual); scrollTo(0, 0); dispatchEvent(new Event('tela')); }
   document.body.classList.toggle('escuro', /^(gravar|assistir|espera|papagaio)/.test(nova));
   cabecalho();
 }
 function porFase() {
   const s = sala.estado; if (!s) return;
   // A cena pode ainda estar carregando pra quem entrou no meio.
-  if (['gravar', 'assistir', 'papagaio'].includes(s.fase) && !sala.cena) return mostrar('espera', () => h('main.espera-tela', h('h1', 'Carregando a cena…')));
+  if (['gravar', 'assistir', 'papagaio'].includes(s.fase) && !sala.cena) return mostrar('espera' + s.pack?.key, telaEspera);
   mostrar(s.fase + (['gravar', 'assistir', 'papagaio'].includes(s.fase) ? s.rodada : ''), FASES[s.fase][1]);
 }
 let fase = '';
@@ -51,7 +52,7 @@ rota.addEventListener('ir', ({ detail }) => detail === 'sala' ? porFase() : sala
 addEventListener('perfil', cabecalho);
 addEventListener('beforeunload', (e) => { if (sala.ativa && sala.estado.fase !== 'sala') e.preventDefault(); });
 
-mostrar('inicio', inicio);
+ligarBandeja(); mostrar('inicio', inicio);
 const convite = location.hash.match(/^#sala=([A-Z]{5})$/i);
 if (convite) { history.replaceState(null, '', location.pathname); const d = h('dialog.modal', h('header', h('h2', 'Te chamaram pra dublar')), h('div.modal-body', h('p', 'Sala ', h('b', convite[1].toUpperCase())), h('button.btn.prim.largo', { onclick: () => { d.close(); d.remove(); entrarSala(convite[1]); } }, 'Entrar na sala'))); document.body.append(d); d.showModal(); }
 document.body.classList.toggle('lado-min', ajustes.ladoMin);

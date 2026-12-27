@@ -1,5 +1,5 @@
 // Tudo de som: microfone, efeitos de voz e a mistura sincronizada da cena.
-import { ajustes } from './ajustes.js';
+import { ajustes, salvar } from './ajustes.js';
 
 let _ctx;
 export const ctx = () => _ctx ||= new AudioContext({ latencyHint: 'interactive' });
@@ -10,28 +10,42 @@ const RATE = 24000;
 
 export class Mic {
   constructor() { this.nivel = 0; this.pedacos = null; this.ouvintes = new Set(); }
-  async abrir() {
-    if (this.stream) return;
+  get vivo() { return this.stream?.getAudioTracks()[0]?.readyState === 'live'; }
+  // Várias telas pedem o microfone ao mesmo tempo: todas esperam a mesma abertura.
+  abrir() { return this.abrindo ??= this.ligar().finally(() => { this.abrindo = null; }); }
+  async ligar(deNovo) {
+    if (this.vivo) return; this.fechar();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador só libera o microfone em https ou localhost');
     const semFone = !ajustes.fone, audio = { echoCancellation: semFone, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
-    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: ajustes.mic ? { exact: ajustes.mic } : undefined } }); }
+    const pedir = (id) => navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...(id ? { deviceId: { exact: id } } : {}) } });
+    try { this.stream = await pedir(ajustes.mic); }
     catch (e) {
       if (!ajustes.mic || e.name === 'NotAllowedError') throw e;
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio });
+      // O navegador às vezes troca o código do aparelho: procura o mesmo microfone pelo nome.
+      this.stream = await pedir(); const igual = ajustes.micNome && (await listarMics()).find((d) => d.label === ajustes.micNome);
+      if (igual) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = await pedir(igual.deviceId); salvar({ mic: igual.deviceId }); }
     }
+    const faixa = this.stream.getAudioTracks()[0]; faixa.onended = () => { this.fechar(); dispatchEvent(new Event('mic-caiu')); };
     const c = ctx();
     await c.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url));
     this.src = c.createMediaStreamSource(this.stream);
     this.no = new AudioWorkletNode(c, 'captura', { numberOfOutputs: 1 });
     const mudo = c.createGain(); mudo.gain.value = 0;
-    this.src.connect(this.no).connect(mudo).connect(c.destination);
+    this.src.connect(this.no).connect(mudo).connect(c.destination); this.retorno = c.createGain(); this.retorno.gain.value = 0; this.src.connect(this.retorno).connect(c.destination);
     this.no.port.onmessage = ({ data }) => {
       let pico = 0; for (const v of data.pcm) pico = Math.max(pico, Math.abs(v));
+      if (pico) this.chegou = true;
       this.nivel = Math.max(pico, this.nivel * .85);
       this.pedacos?.push(data);
       for (const f of this.ouvintes) f(data, pico);
     };
+    this.chegou = false; this.ouvir(ajustes.ouvirMic && ajustes.fone);
+    // Alguns aparelhos abrem sem mandar som na primeira vez. Se vier só vazio, fecha e abre de novo, sozinho.
+    for (let i = 0; i < 24 && !this.chegou && c.state === 'running'; i++) await new Promise((r) => setTimeout(r, 50));
+    if (!this.chegou && c.state === 'running' && !deNovo) { this.fechar(); return this.ligar(true); }
   }
+  // Ouvir a própria voz: só com fone, senão dá microfonia.
+  ouvir(v) { this.retorno?.gain.setTargetAtTime(v ? .9 : 0, ctx().currentTime, .02); }
   gravar() { this.pedacos = []; }
   // Recorta exatamente o trecho [ini, fim] do relógio do áudio e reduz para 24 kHz.
   async cortar(ini, fim) {
@@ -50,14 +64,28 @@ export class Mic {
   }
   fechar() {
     this.stream?.getTracks().forEach((t) => t.stop());
-    this.src?.disconnect(); this.no?.disconnect();
-    this.stream = this.src = this.no = this.pedacos = null; this.nivel = 0;
+    this.src?.disconnect(); this.no?.disconnect(); this.retorno?.disconnect();
+    this.retorno = this.stream = this.src = this.no = this.pedacos = null; this.nivel = 0;
   }
 }
 export const mic = new Mic();
+/** Explica o problema do microfone em português de gente. */
+export const erroMic = (e) => ({ NotAllowedError: 'O navegador bloqueou o microfone. Clique no cadeado ao lado do endereço, libere o Microfone e volte aqui.', NotFoundError: 'Não achei nenhum microfone ligado neste PC.', NotReadableError: 'Outro programa está segurando o microfone. Feche ele, ou escolha outro microfone.', NotSupportedError: 'O microfone está numa taxa diferente do som do PC. Deixe os dois em 48000 Hz nas configurações de som do Windows.' })[e?.name] || e?.message || 'O microfone não abriu';
+export const permissaoMic = async () => { try { return await navigator.permissions.query({ name: 'microphone' }); } catch { return { state: 'prompt' }; } };
 export const listarMics = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId);
 
-const bufs = new WeakMap();
+const bufs = new WeakMap(), TOM = { cinema: .91, esquilo: 1.55, monstro: .68, crianca: 1.25 };
+// Muda o tom sem mudar a duração: estica por pedaços que se encaixam e depois acelera.
+function afinar(b, k) {
+  const x = b.getChannelData(0), sr = b.sampleRate, J = Math.round(sr * .05), H = J >> 1, busca = Math.round(sr * .009), n = Math.ceil(x.length * k), y = new Float32Array(n + J * 2);
+  const jan = Float32Array.from({ length: J }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / J)); let ant = 0;
+  for (let s = 0; s < n; s += H) {
+    const alvo = Math.round(s / k); let at = alvo, top = -Infinity;
+    if (s) for (let d = -busca; d <= busca; d += 2) { let c = 0; for (let i = 0; i < H; i += 4) c += (x[ant + H + i] || 0) * (x[alvo + d + i] || 0); if (c > top) { top = c; at = alvo + d; } }
+    for (let i = 0; i < J; i++) y[s + i] += (x[at + i] || 0) * jan[i]; ant = at;
+  }
+  const o = ctx().createBuffer(1, x.length, sr), z = o.getChannelData(0); for (let i = 0; i < z.length; i++) { const p = i * k, a = p | 0; z[i] = y[a] + (y[a + 1] - y[a]) * (p - a); } return o;
+}
 export function bufferDoTake(take) {
   if (!bufs.has(take)) {
     const pcm = new Int16Array(take.pcm.buffer || take.pcm, take.pcm.byteOffset || 0, take.pcm.byteLength >> 1);
@@ -67,41 +95,57 @@ export function bufferDoTake(take) {
     // Nivela o volume entre os amigos, sem estourar ruído de quem ficou calado.
     const g = pico > .015 ? Math.min(8, .85 / pico) : 1;
     for (let i = 0; i < d.length; i++) d[i] *= g;
-    bufs.set(take, b);
+    const k = (TOM[take.fx] || 1) * 2 ** ((take.aj?.tom || 0) / 12); bufs.set(take, Math.abs(k - 1) > .004 ? afinar(b, k) : b);
   }
   return bufs.get(take);
 }
 
-export const EFEITOS = [['', 'Normal'], ['radio', 'Rádio'], ['robo', 'Robô'], ['eco', 'Eco'], ['caverna', 'Caverna'], ['megafone', 'Megafone']];
-function efeito(fx, saida) {
-  const c = ctx(), ent = c.createGain(), osc = [];
+export const EFEITOS = [['', 'Normal'], ['cinema', 'Cinema'], ['eco', 'Eco'], ['caverna', 'Caverna'], ['banheiro', 'Banheiro'], ['estadio', 'Estádio'], ['telefone', 'Telefone'], ['radio', 'Rádio'], ['megafone', 'Megafone'], ['agua', 'Debaixo d’água'], ['parede', 'Atrás da parede'], ['robo', 'Robô'], ['alien', 'Alien'], ['coro', 'Coro'], ['monstro', 'Monstro'], ['crianca', 'Criança'], ['esquilo', 'Esquilo']];
+// Ajuste fino da voz: [chave, nome, mínimo, máximo, unidade]
+export const AJUSTE = [['ganho', 'Volume', -18, 18, 'dB'], ['grave', 'Grave', -14, 14, 'dB'], ['agudo', 'Agudo', -14, 14, 'dB'], ['tom', 'Tom', -10, 10, ''], ['eco', 'Eco', 0, 100, '%']];
+export const limparAjuste = (a) => { const o = {}; for (const [k, , min, max] of AJUSTE) { const v = Math.max(min, Math.min(max, Number(a?.[k]) || 0)); if (v) o[k] = v; } return Object.keys(o).length ? o : null; };
+function salao(c, s, curva = 3) { const n = c.sampleRate * s | 0, ir = c.createBuffer(2, n, c.sampleRate), v = c.createConvolver(); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** curva; } v.buffer = ir; return v; }
+function efeito({ fx, aj }, destino) {
+  const c = ctx(), ent = c.createGain(), osc = []; let saida = destino;
+  if (aj) { // vem depois do efeito: grave, agudo, eco e volume, com trava pra não estourar
+    const g = c.createGain(), b = c.createBiquadFilter(), t = c.createBiquadFilter(), lim = c.createDynamicsCompressor(); b.type = 'lowshelf'; b.frequency.value = 220; b.gain.value = aj.grave || 0; t.type = 'highshelf'; t.frequency.value = 3200; t.gain.value = aj.agudo || 0;
+    g.gain.value = 10 ** ((aj.ganho || 0) / 20); lim.threshold.value = -7; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12; b.connect(t).connect(g).connect(lim).connect(destino);
+    if (aj.eco) { const d = c.createDelay(1), fb = c.createGain(), w = c.createGain(); d.delayTime.value = .22; fb.gain.value = aj.eco / 100 * .6; w.gain.value = aj.eco / 100 * .8; t.connect(d).connect(fb).connect(d); d.connect(w).connect(g); }
+    saida = b;
+  }
   const filtro = (type, f, q = .7) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
   const sujeira = (k) => { const n = c.createWaveShaper(); n.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * k)); return n; };
-  if (fx === 'radio') ent.connect(filtro('highpass', 500)).connect(filtro('lowpass', 2600)).connect(sujeira(2)).connect(saida);
+  if (fx === 'cinema') { // trailer: peito, presença, volume firme e uma sala grande bem de leve
+    const ganho = (n, g) => { n.gain.value = g; return n; }, comp = c.createDynamicsCompressor(), alto = c.createGain(), w = c.createGain(); comp.threshold.value = -26; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .16; alto.gain.value = 1.8; w.gain.value = .16;
+    ent.connect(filtro('highpass', 55)).connect(ganho(filtro('lowshelf', 170), 7)).connect(ganho(filtro('peaking', 420, 1), -3)).connect(ganho(filtro('peaking', 3400, .9), 4)).connect(sujeira(1.15)).connect(comp).connect(alto).connect(saida); alto.connect(salao(c, 1.6, 4)).connect(w).connect(saida);
+  } else if (fx === 'radio') ent.connect(filtro('highpass', 500)).connect(filtro('lowpass', 2600)).connect(sujeira(2)).connect(saida);
   else if (fx === 'megafone') ent.connect(filtro('bandpass', 1300, 1.1)).connect(sujeira(6)).connect(saida);
-  else if (fx === 'robo') {
-    const am = c.createGain(), o = c.createOscillator(); am.gain.value = 0; o.frequency.value = 55; o.type = 'square';
+  else if (fx === 'telefone') ent.connect(filtro('highpass', 420)).connect(filtro('lowpass', 3100)).connect(filtro('peaking', 1800, 1.4)).connect(saida);
+  else if (fx === 'parede') ent.connect(filtro('lowpass', 480)).connect(filtro('lowpass', 700)).connect(saida);
+  else if (fx === 'agua' || fx === 'coro') {
+    const vs = fx === 'agua' ? [[.012, .006, 3.2, 1]] : [[.018, .004, .9, .7], [.027, .005, 1.3, .7], [.036, .004, .6, .6]], fim = fx === 'agua' ? filtro('lowpass', 750) : c.createGain(); fim.gain.value = fx === 'coro' ? .42 : 0; fim.connect(saida); if (fx === 'coro') { const seco = c.createGain(); seco.gain.value = .55; ent.connect(seco).connect(saida); }
+    for (const [base, fundo, hz, g] of vs) { const d = c.createDelay(.1), o = c.createOscillator(), q = c.createGain(), w = c.createGain(); d.delayTime.value = base; q.gain.value = fundo; o.frequency.value = hz; w.gain.value = g; o.connect(q).connect(d.delayTime); o.start(); osc.push(o); ent.connect(d).connect(w).connect(fim); }
+  } else if (fx === 'robo' || fx === 'alien') {
+    const am = c.createGain(), o = c.createOscillator(); am.gain.value = 0; o.frequency.value = fx === 'robo' ? 55 : 190; o.type = fx === 'robo' ? 'square' : 'sine';
     o.connect(am.gain); o.start(); osc.push(o); ent.connect(am).connect(filtro('lowpass', 4500)).connect(saida);
-  } else if (fx === 'eco') {
-    const d = c.createDelay(1), fb = c.createGain(), w = c.createGain(); d.delayTime.value = .24; fb.gain.value = .4; w.gain.value = .5;
+  } else if (fx === 'eco' || fx === 'estadio') {
+    const d = c.createDelay(1), fb = c.createGain(), w = c.createGain(); d.delayTime.value = fx === 'eco' ? .24 : .42; fb.gain.value = fx === 'eco' ? .4 : .5; w.gain.value = .5;
     ent.connect(saida); ent.connect(d).connect(fb).connect(d); d.connect(w).connect(saida);
-  } else if (fx === 'caverna') {
-    const n = c.sampleRate * 1.8 | 0, ir = c.createBuffer(2, n, c.sampleRate), v = c.createConvolver(), w = c.createGain();
-    for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3; }
-    v.buffer = ir; w.gain.value = .7; ent.connect(saida); ent.connect(v).connect(w).connect(saida);
+  } else if (fx === 'caverna' || fx === 'banheiro') {
+    const v = salao(c, fx === 'caverna' ? 1.8 : .45), w = c.createGain(); w.gain.value = .7; ent.connect(saida); ent.connect(v).connect(w).connect(saida);
   } else ent.connect(saida);
   return { ent, parar: () => osc.forEach((o) => o.stop()) };
 }
 
 /** Toca um trecho da cena. `voz(linha)` devolve um take, 'original' ou null (silêncio). */
 export class Mistura {
-  constructor(cena, { voz, fundo = ajustes.fundo, original = 1, gravarEm = null }) {
+  constructor(cena, { voz, fundo = ajustes.fundo, original = 1, gravarEm = null, fundoDe = 0 }) {
     this.cena = cena; this.nos = []; this.limpezas = [];
     const c = ctx();
     this.saida = c.createGain(); this.alto = c.createGain(); this.alto.gain.value = ajustes.volume; this.saida.connect(this.alto).connect(c.destination);
     this.vozes = c.createGain(); this.vozes.connect(this.saida); this.ouvido = c.createAnalyser(); this.ouvido.fftSize = 512; this.vozes.connect(this.ouvido); this.onda = new Float32Array(512);
     if (gravarEm) { const at = c.createDelay(1); at.delayTime.value = Math.min(1, atrasoSaida()); this.saida.connect(at).connect(gravarEm); }
-    this.op = { voz, fundo, original };
+    this.op = { voz, fundo, original }; this.fundoDe = fundoDe;
   }
   tocar(de = 0, ate = this.cena.fim) {
     const c = ctx(); this.de = de; this.ate = ate; this.zero = c.currentTime + .12; this.tocando = true;
@@ -113,12 +157,16 @@ export class Mistura {
       s.connect(g).connect(destino); s.start(quando, pulo);
       s.stop(this.zero + Math.min(ate - de, t - de + buf.duration)); this.nos.push(s);
     };
-    if (this.cena.backing && this.op.fundo > 0) por(this.cena.backing, 0, this.op.fundo);
+    if (this.cena.backing && this.op.fundo > 0) {
+      // Na hora de gravar, o som de fundo só entra junto com a fala: antes dela é silêncio.
+      const g = c.createGain(); g.connect(this.saida); if (this.fundoDe > de) { g.gain.value = 0; g.gain.setValueAtTime(0, this.zero + this.fundoDe - de); g.gain.linearRampToValueAtTime(1, this.zero + this.fundoDe - de + .08); }
+      por(this.cena.backing, 0, this.op.fundo, g);
+    }
     for (const l of this.cena.lines) {
       const v = this.op.voz(l);
       if (!v) continue;
       if (v === 'original' || v.guia) { for (const t of l.times) por(l.buffer, t, v.guia || this.op.original, this.vozes); continue; }
-      const e = efeito(v.fx, this.vozes); this.limpezas.push(e.parar);
+      const e = efeito(v, this.vozes); this.limpezas.push(e.parar);
       for (const t of l.times) por(bufferDoTake(v), t + v.offset, 1, e.ent);
     }
   }

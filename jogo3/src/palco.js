@@ -49,11 +49,23 @@ export class Palco {
       const im = new Image(); im.src = u; try { await im.decode(); this.imgs.set(u, im); } catch { /* imagem ruim: segue sem ela */ }
     }));
   }
-  async preparar(t) {
+  preparar(t) { this.vez = (this.vez || 0) + 1; return this.por(t); }
+  async por(t) {
     this.t = t; this.relogio = null;
     const v = this.video; if (!v) return;
     v.pause();
     if (Math.abs(v.currentTime - t) > .04) { const p = evento(v, 'seeked', 6000).catch(() => {}); v.currentTime = Math.min(t, Math.max(0, (this.dur || t) - .05)); await p; }
+    // O ogv parado não desenha o quadro novo sozinho: anda um tiquinho, mudo, e para.
+    if (this.ogv) { const de = v.currentTime; try { await v.play(); } catch { return; } for (let i = 0; i < 40 && v.currentTime - de < .04; i++) await new Promise((r) => setTimeout(r, 16)); if (!this.relogio) v.pause(); }
+  }
+  /** Mostra o primeiro momento da fala. Se a cena abre no preto, anda até aparecer alguma imagem. */
+  async mostrar(t, ate = t + 2) {
+    const vez = this.vez = (this.vez || 0) + 1, vale = () => vez === this.vez && !this.relogio && !this.morto; this.olho ||= Object.assign(document.createElement('canvas'), { width: 16, height: 9 }).getContext('2d', { willReadFrequently: true });
+    for (let x = t; ; x += .4) {
+      await this.por(x); if (!vale() || !this.video) return; await new Promise((r) => setTimeout(r, 60)); if (!vale()) return;
+      this.quadro(); this.olho.drawImage(this.canvas, 0, 0, 16, 9); const d = this.olho.getImageData(0, 0, 16, 9).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+      if (s / (16 * 9 * 3) > 6 || x + .4 > ate) return;
+    }
   }
   // Tempo negativo é a abertura: o vídeo espera parado até o zero.
   tocar(relogio) {
@@ -85,32 +97,33 @@ export class Palco {
         this.encaixar(im, im.width, im.height, .9 + Math.min(.06, Math.max(0, this.t - l.times[0]) * .012));
       }
     }
-    if (this.abertura && this.relogio && this.t < 0) this.creditos(this.abertura, this.t);
-    else if (this.relogio) { if (this.legenda) this.legendar(this.legenda(this.t)); if (this.nome) this.etiqueta(this.nome(this.t)); }
+    // A tela mostra a cena limpa; o vídeo que vai pro arquivo sai de outra, com o que a pessoa escolheu por cima.
+    const abrindo = this.abertura && this.relogio && this.t < 0; if (abrindo) this.creditos(g, this.abertura, this.t);
+    if (this.copia) { const c = this.copia; c.drawImage(this.canvas, 0, 0, W, H); if (this.relogio && !abrindo) { if (this.legenda) this.legendar(c, this.legenda(this.t)); if (this.nome) this.etiqueta(c, this.nome(this.t)); } }
   }
+  /** Canvas do arquivo exportado. */
+  exportar() { const c = Object.assign(document.createElement('canvas'), { width: this.canvas.width, height: this.canvas.height }); this.copia = c.getContext('2d'); this.copia.scale(c.width / W, c.height / H); this.saida = c; return c; }
   encaixar(f, w, a, zoom) { const k = Math.min(W / w, H / a) * zoom; try { this.g.drawImage(f, (W - w * k) / 2, (H - a * k) / 2, w * k, a * k); } catch { /* quadro ainda não pronto */ } }
-  legendar(txt) {
+  legendar(g, txt) {
     if (!txt) return;
-    const g = this.g; g.save(); const T = this.tamanho; g.font = `800 ${40 * T}px Anybody, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
+    g.save(); const T = this.tamanho; g.font = `800 ${32 * T}px Anybody, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
     const linhas = []; let atual = '';
     for (const p of txt.split(/\s+/)) { const x = atual ? atual + ' ' + p : p; if (g.measureText(x).width > W * .84 && atual) { linhas.push(atual); atual = p; } else atual = x; }
     linhas.push(atual);
-    linhas.slice(0, 3).forEach((l, i, a) => { const y = H - 44 - (a.length - 1 - i) * 47 * T; g.lineWidth = 9 * T; g.strokeStyle = '#000'; g.strokeText(l, W / 2, y); g.fillStyle = '#fff'; g.fillText(l, W / 2, y); });
+    linhas.slice(0, 3).forEach((l, i, a) => { const y = H - 44 - (a.length - 1 - i) * 39 * T; g.lineWidth = 7 * T; g.strokeStyle = '#000'; g.strokeText(l, W / 2, y); g.fillStyle = '#fff'; g.fillText(l, W / 2, y); });
     g.restore();
   }
   // Quem está dublando agora: rosto falando, nome e o personagem.
-  etiqueta(n) {
-    if (!n) return; const g = this.g; g.save(); g.textAlign = 'left'; g.font = '800 30px Anybody, sans-serif'; const a = g.measureText(n.nome).width; g.font = '500 20px Anybody, sans-serif';
+  etiqueta(g, n) {
+    if (!n) return; g.save(); g.textAlign = 'left'; g.font = '800 30px Anybody, sans-serif'; const a = g.measureText(n.nome).width; g.font = '500 20px Anybody, sans-serif';
     const w = Math.min(420, Math.max(a, g.measureText(n.papel).width) + 42); g.fillStyle = 'rgba(12,12,14,.88)'; g.fillRect(36, 36, 100 + w, 100); if (n.im?.naturalWidth) g.drawImage(n.im, 36, 36, 100, 100);
     g.fillStyle = '#ff4326'; g.fillRect(36, 136, 100 + w, 5); g.fillStyle = '#c9c9d0'; g.fillText(n.papel, 156, 113, w - 36); g.fillStyle = '#fff'; g.font = '800 30px Anybody, sans-serif'; g.fillText(n.nome, 156, 81, w - 36); g.restore();
   }
-  creditos(elenco, t) {
-    const g = this.g, n = elenco.length, p = Math.max(0, Math.min(1, 1 + t / 2.8)); g.save(); g.fillStyle = '#0c0c0e'; g.fillRect(0, 0, W, H); g.textAlign = 'center';
-    // a onda acende da esquerda pra direita enquanto a abertura passa
-    for (let i = 0; i < 80; i++) { const a = 24 + 190 * (.3 + .7 * Math.abs(Math.sin(i * .37) * Math.sin(i * .113 + 1))) * (.75 + .25 * Math.sin(t * 9 + i)); g.fillStyle = i / 80 < p ? '#ff4326' : '#34343a'; g.fillRect(i * 16 + 3, 505 - a / 2, 9, a); }
-    g.fillStyle = '#fff'; g.font = '900 96px Anybody, sans-serif'; const txt = 'VERSÃO BRASILEIRA', k = Math.min(1.5, 1130 / g.measureText(txt).width); g.save(); g.translate(W / 2, 220); g.scale(k, 1); g.fillText(txt, 0, 0); g.restore();
-    const L = Math.min(250, 1180 / Math.max(1, n)), b = Math.min(170, L - 22); g.font = '750 26px Anybody, sans-serif';
-    elenco.forEach((q, i) => { const x = W / 2 + (i - (n - 1) / 2) * L; g.fillStyle = '#0c0c0e'; g.fillRect(x - b / 2 - 8, 505 - b / 2 - 8, b + 16, b + 16); if (q.im.naturalWidth) g.drawImage(q.im, x - b / 2, 505 - b / 2, b, b); g.fillStyle = '#fff'; g.fillText(q.nome, x, 505 + b / 2 + 44, L - 10); });
+  // Abertura opcional: a primeira imagem da cena escurecida, o título e quem faz quem.
+  creditos(g, { titulo, elenco }, t) {
+    const n = elenco.length, col = n > 4 ? 2 : 1, some = Math.min(1, -t / .35); g.save(); g.fillStyle = `rgba(8,8,10,${.86 * some})`; g.fillRect(0, 0, W, H); g.globalAlpha = some; g.textAlign = 'left';
+    g.fillStyle = '#ff4326'; g.fillRect(70, 84, 64, 8); g.fillStyle = '#fff'; let T = 84; do { g.font = `900 ${T}px Anybody, sans-serif`; T -= 4; } while (g.measureText(titulo).width > 1130 && T > 30); g.fillText(titulo, 66, 178);
+    elenco.forEach((q, i) => { const x = 70 + (i % col) * 580, y = 236 + Math.floor(i / col) * 112; if (q.im?.naturalWidth) g.drawImage(q.im, x, y, 92, 92); g.fillStyle = '#fff'; g.font = '800 32px Anybody, sans-serif'; g.fillText(q.nome, x + 114, y + 42, 420); g.fillStyle = '#c9c9d0'; g.font = '500 22px Anybody, sans-serif'; g.fillText(q.papel, x + 114, y + 76, 420); });
     g.restore();
   }
   fechar() { this.morto = true; cancelAnimationFrame(this.raf); try { this.video?.pause(); if (this.ogv) this.video?.stop?.(); } catch { /* já fechado */ } this.video?.remove(); this.video = null; }

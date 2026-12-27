@@ -3,15 +3,16 @@ import { PEER } from './config.js';
 import { ajustes, salvar, REGRAS } from './ajustes.js';
 import { fotos, fotoValida } from './ui.js';
 import { packs } from './banco.js';
+import { limparAjuste } from './audio.js';
 import { baixarMod, carregarCena, importar } from './mods.js';
 
 const PREFIXO = 'dublai-v1-', LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, PEDACO = 128 * 1024;
 const SILENCIO = 15000; // sem sinal por 15 s = caiu
 const novoId = () => crypto.randomUUID().slice(0, 8);
 const meuPid = () => { let p = sessionStorage.getItem('pid'); if (!p) sessionStorage.setItem('pid', p = novoId()); return p; };
-const perfil = () => ({ name: ajustes.nome.slice(0, 16) || 'Dublador', bordao: ajustes.bordao, color: ajustes.color, face: ajustes.face, bocaFoto: ajustes.bocaFoto, bx: ajustes.bx, by: ajustes.by, bs: ajustes.bs });
+const perfil = () => ({ name: ajustes.nome.slice(0, 16) || 'Dublador', bordao: ajustes.bordao, color: ajustes.color, face: ajustes.face, bocaFoto: ajustes.bocaFoto, bx: ajustes.bx, by: ajustes.by, bs: ajustes.bs, numeros: ajustes.numeros });
 const faixa = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d;
-const limparPerfil = (p) => ({ name: String(p?.name || 'Dublador').slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(p?.color) ? p.color : '#ff4326', bordao: String(p?.bordao || '').slice(0, 40), face: Math.abs(p?.face | 0) % 12, bocaFoto: p?.bocaFoto !== false, bx: faixa(p?.bx, 0, 100, 50), by: faixa(p?.by, 0, 100, 70), bs: faixa(p?.bs, .15, 1.2, .5) });
+const limparPerfil = (p) => ({ name: String(p?.name || 'Dublador').slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(p?.color) ? p.color : '#ff4326', bordao: String(p?.bordao || '').slice(0, 40), face: Math.abs(p?.face | 0) % 12, bocaFoto: p?.bocaFoto !== false, bx: faixa(p?.bx, 0, 100, 50), by: faixa(p?.by, 0, 100, 70), bs: faixa(p?.bs, .15, 1.2, .5), numeros: Object.fromEntries(['cenas', 'falas', 'trofeus'].map((k) => [k, faixa(p?.numeros?.[k], 0, 99999, 0) | 0])) });
 const txt = (v, n = 160) => String(v ?? '').slice(0, n);
 // Pedido que veio de um convidado: só aceita cena do GameBanana e remonta os endereços aqui.
 function limparPedido(k) {
@@ -35,7 +36,7 @@ class Sala extends EventTarget {
   iniciar(modo) {
     this.fechar(true);
     Object.assign(this, { ativa: true, modo, pid: meuPid(), takes: new Map(), conns: new Map(), cena: null, codigo: '' });
-    this.estado = { fase: 'sala', pack: null, players: [], cast: {}, rodada: 0, fila: [], regras: { ...ajustes.regras }, votacao: null };
+    this.estado = { fase: 'sala', pack: null, players: [], cast: {}, rodada: 0, fila: [], pedidos: [], regras: { ...ajustes.regras }, votacao: null };
     fotos.clear(); if (ajustes.foto) fotos.set(this.pid, ajustes.foto);
     if (modo !== 'convidado') this.estado.players.push({ id: this.pid, ...perfil(), host: true, on: true, prog: 0, feitas: 0, total: 0, pronto: false });
   }
@@ -135,19 +136,24 @@ class Sala extends EventTarget {
     if (m.t === 'perfil') Object.assign(p, limparPerfil(m.perfil));
     else if (m.t === 'foto') { if (m.foto && !fotoValida(m.foto)) return; if (m.foto) fotos.set(pid, m.foto); else fotos.delete(pid); this.transmitir({ t: 'foto', pid, foto: m.foto }); }
     else if (m.t === 'tenho') p.tem = [...new Set([...(p.tem || []), txt(m.key, 60)])].slice(-12);
-    else if (m.t === 'pedir') { const k = p.host ? m.pack : limparPedido(m.pack); if (!k || s.fila.length >= 12 || s.fila.some((x) => x.key === k.key && x.sceneId === k.sceneId)) return; s.fila.push({ ...k, de: p.name }); }
+    else if (m.t === 'pedir') { const k = p.host ? m.pack : limparPedido(m.pack); if (!k || s.fila.length >= 12 || s.fila.some((x) => x.key === k.key && x.sceneId === k.sceneId)) return; if (p.host || s.regras.filaLivre) s.fila.push({ ...k, de: p.name }); else if (s.pedidos.length < 8 && !s.pedidos.some((x) => x.key === k.key && x.sceneId === k.sceneId)) s.pedidos.push({ ...k, de: p.name, pid }); else return; }
+    else if (m.t === 'resposta' && p.host) { const [k] = s.pedidos.splice(m.i, 1); if (!k) return; this.falar(k.pid, m.sim ? `Aceitaram: ${k.title}` : `Dessa vez não rolou: ${k.title}`); if (m.sim === 'agora') { const { pid: _, ...item } = k; this.passar(item); return; } if (m.sim && s.fila.length < 12) { const { pid: _, ...item } = k; s.fila.push(item); } }
+    else if (m.t === 'regravei' && s.fase === 'assistir') s.refeito = { n: (s.refeito?.n || 0) + 1, quem: p.name };
+    else if (m.t === 'mic') p.mic = ['ok', 'bloqueado', 'erro'].includes(m.v) ? m.v : '';
+    else if (m.t === 'prog-fila') { if (!s.fila.some((x) => x.key === m.key)) return; p.vindo = { [txt(m.key, 60)]: faixa(m.v, 0, 1, 0) }; }
     else if (m.t === 'tirar-fila' && p.host) s.fila.splice(m.i, 1);
     else if (m.t === 'regras' && p.host) { for (const k in REGRAS) if (k in m.regras) s.regras[k] = m.regras[k]; salvar({ regras: { ...s.regras } }); }
     else if (m.t === 'voto' && s.votacao && !s.votacao.fim) { if (m.em === pid || !s.votacao.quem.includes(m.em)) return; s.votacao.votos[pid] = m.em; this.contarVotos(); }
-    else if (m.t === 'prog') { if (m.key !== this.chave()) return; p.prog = Number(m.v) || 0; p.erro = m.erro ? String(m.erro).slice(0, 120) : ''; if (this.conferirAuto()) return; }
+    else if (m.t === 'prog') { if (m.key !== this.chave()) return; p.prog = m.erro ? 0 : Math.max(p.prog || 0, faixa(m.v, 0, 1, 0)); p.erro = m.erro ? String(m.erro).slice(0, 120) : ''; if (this.conferirAuto()) return; }
     else if (m.t === 'papel' && s.fase === 'papeis') {
-      const alvo = p.host ? String(m.pid) : pid; if (!Object.hasOwn(s.cast, m.char) || !s.players.some((x) => x.id === alvo)) return;
-      const l = s.cast[m.char]; s.cast[m.char] = l.includes(alvo) ? l.filter((x) => x !== alvo) : [...l, alvo];
+      const alvo = pid; if (!Object.hasOwn(s.cast, m.char) || !s.players.some((x) => x.id === alvo)) return;
+      // Um personagem é de uma pessoa só. Quem chegou primeiro fica, a não ser que tenha saído da sala.
+      const dono = s.cast[m.char][0]; if (dono === alvo) s.cast[m.char] = []; else if (!s.players.some((x) => x.id === dono && x.on)) s.cast[m.char] = [alvo]; else return;
     } else if (m.t === 'feitas') p.feitas = m.n | 0;
     else if (m.t === 'nota' && s.fase === 'papagaio' && m.r === s.pg.r && s.pg.etapa === 'ouvir') { const f = (v) => Math.round(faixa(v, 0, 100, 0)); s.pg.notas[pid] = { total: f(m.total), ritmo: f(m.ritmo), tom: f(m.tom) }; this.sync(); this.conferirPapagaio(); return; }
-    else if (m.t === 'take' && ['gravar', 'papagaio'].includes(s.fase)) {
+    else if (m.t === 'take' && ['gravar', 'papagaio', 'assistir'].includes(s.fase)) {
       if (!(m.pcm?.byteLength < 6e6)) return;
-      const t = { pid, i: m.i | 0, pcm: m.pcm, rate: Math.min(48000, Math.max(8000, m.rate | 0)), offset: Number(m.offset) || 0, fx: String(m.fx || '') };
+      const t = { pid, i: m.i | 0, pcm: m.pcm, rate: Math.min(48000, Math.max(8000, m.rate | 0)), offset: Number(m.offset) || 0, fx: String(m.fx || ''), aj: limparAjuste(m.aj) };
       this.takes.set(pid + ':' + t.i, t); if (pid !== this.pid) this.transmitir({ t: 'take', ...t }, pid); else this.transmitir({ t: 'take', ...t }); return;
     } else if (m.t === 'pronto' && s.fase === 'gravar') { p.pronto = true; this.sync(); this.conferirFim(); return; }
     else if (m.t === 'quero-mod') { this.mandarMod(c, m.key); return; }
@@ -159,6 +165,7 @@ class Sala extends EventTarget {
     const elenco = this.estado.players.filter((p) => p.on && p.total > 0);
     if (elenco.every((p) => p.pronto)) this.irAssistir();
   }
+  falar(pid, texto) { if (pid === this.pid) this.avisar('aviso', texto); else { const c = this.conns.get(pid); if (c?.open) c.send({ t: 'aviso', texto }); } }
   irAssistir() { this.estado.fase = 'assistir'; this.sync(); }
   sync() { this.transmitir({ t: 'estado', estado: this.estado }); this.mudou(); }
   transmitir(m, menos) { for (const [id, c] of this.conns) if (id !== menos && c.open) c.send(m); }
@@ -188,19 +195,10 @@ class Sala extends EventTarget {
   irPapeis() {
     const s = this.estado, antes = s.cast; s.fase = 'papeis'; s.votacao = null; this.auto = false; this.takes.clear();
     s.cast = Object.fromEntries(this.cena.chars.map((c) => [c.name, antes[c.name] || []]));
-    if (!Object.values(s.cast).flat().length) this.distribuir(); else this.sync();
-  }
-  distribuir(embaralhar = false) {
-    const s = this.estado, ps = s.players.filter((p) => p.on).map((p) => ({ id: p.id, n: 0 }));
-    if (embaralhar) ps.sort(() => Math.random() - .5);
-    const chars = [...this.cena.chars].sort((a, b) => embaralhar ? Math.random() - .5 : b.falas - a.falas);
-    for (const c of chars) { const p = ps.reduce((a, b) => b.n < a.n ? b : a); s.cast[c.name] = [p.id]; p.n += c.falas; }
-    // Sobrou gente: entra em dupla no mesmo papel, e a cena ganha mais de uma versão.
-    ps.filter((p) => !p.n).forEach((p, i) => s.cast[chars[i % chars.length].name].push(p.id));
-    this.sync();
+    this.sync(); // começa vazio: cada um escolhe o seu
   }
   irGravar() {
-    const s = this.estado; s.fase = 'gravar'; s.rodada++; this.takes.clear();
+    const s = this.estado; s.fase = 'gravar'; s.refeito = null; s.rodada++; this.takes.clear();
     for (const p of s.players) Object.assign(p, { pronto: false, feitas: 0, total: this.linhasDe(p.id).length });
     this.sync();
   }
@@ -219,7 +217,9 @@ class Sala extends EventTarget {
   voltarSala() { this.estado.players.filter((p) => !p.on).forEach((p) => this.tirar(p.id)); this.estado.fase = 'sala'; this.takes.clear(); this.sync(); }
   play(versao) { const m = { t: 'play', versao }; this.transmitir(m); this.avisar('play', m); }
   async mandarMod(c, key) {
-    const meta = await packs.get(key), blob = await packs.file(key); if (!blob || key !== this.estado.pack?.key) return;
+    // Se o dono ainda está baixando, espera ele terminar pra repassar.
+    let blob; while (!(blob = await packs.file(key))) { if (!c.open || key !== this.estado?.pack?.key) return; await new Promise((r) => setTimeout(r, 1000)); }
+    const meta = await packs.get(key); if (key !== this.estado?.pack?.key) return;
     const n = Math.ceil(blob.size / PEDACO), { scenes, ...m } = meta; c.send({ t: 'mod-ini', key, n, meta: m });
     for (let i = 0; i < n && c.open; i++) {
       while (c.open && (c.dataChannel?.bufferedAmount > 2e6 || c._buffer?.length > 100)) await new Promise((r) => setTimeout(r, 30));
@@ -237,6 +237,7 @@ class Sala extends EventTarget {
     } else if (m.t === 'take') this.takes.set(m.pid + ':' + m.i, m);
     else if (m.t === 'foto') { if (fotoValida(m.foto)) fotos.set(m.pid, m.foto); else fotos.delete(m.pid); this.avisar('mudou'); }
     else if (m.t === 'play') this.avisar('play', m);
+    else if (m.t === 'aviso') this.avisar('aviso', txt(m.texto));
     else if (m.t === 'tchau') { this.fechar(true); this.avisar('fim', 'O anfitrião encerrou sua conexão'); }
     else if (m.t === 'mod-ini') this.chegando = { ...m, partes: [], n0: 0 };
     else if (m.t === 'mod' && this.chegando?.key === m.key) {
@@ -261,7 +262,7 @@ class Sala extends EventTarget {
     if (this.adiantando || !this.cena) return; this.adiantando = true; this.falhou ||= new Set();
     try {
       for (let k; this.ativa && (k = this.estado.fila.slice(0, 3).find((x) => x.gb && !this.falhou.has(x.key) && !this.eu?.tem?.includes(x.key)));) {
-        try { if (!await packs.get(k.key)) await baixarMod(k.gb.mod, k.gb.file); if (this.ativa) this.agir({ t: 'tenho', key: k.key }); } catch { this.falhou.add(k.key); }
+        try { let ult = 0; if (!await packs.get(k.key)) await baixarMod(k.gb.mod, k.gb.file, (v) => { if (this.ativa && v - ult > .08) { ult = v; this.agir({ t: 'prog-fila', key: k.key, v }); } }); if (this.ativa) this.agir({ t: 'tenho', key: k.key }); } catch { this.falhou.add(k.key); }
         if (this.modo === 'convidado') await new Promise((r) => setTimeout(r, 800));
       }
     } finally { this.adiantando = false; }
@@ -274,7 +275,7 @@ class Sala extends EventTarget {
       if (!await packs.get(key)) {
         if (!gb) { this.prog(.01); this.host?.send({ t: 'quero-mod', key }); return; }
         let ult = 0;
-        try { await baixarMod(gb.mod, gb.file, (v) => { if (valido() && (v - ult > .04 || v < ult)) { ult = v; this.prog(Math.max(.01, v * .97)); } }); }
+        try { await baixarMod(gb.mod, gb.file, (v) => { if (valido() && v - ult > .03) { ult = v; this.prog(Math.max(.01, v * .97)); } }); }
         catch (e) { if (this.modo !== 'convidado') throw e; if (valido()) this.host?.send({ t: 'quero-mod', key }); return; }
       }
       if (!valido()) return;

@@ -38,11 +38,13 @@ export function btn(label, { ic, kind = '', onclick, disabled, title, key } = {}
 let toasts;
 /** Chama `fn` uma vez quando o elemento chega perto da tela: a lista continua sozinha. */
 export function aoChegar(el, fn) { const o = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) { o.disconnect(); if (el.isConnected) fn(); } }, { rootMargin: '300px' }); o.observe(el); return el; }
-export function toast(msg, kind = '') {
-  toasts ||= document.body.appendChild(h('div.toasts', { role: 'status' }));
-  const t = h('div.toast', { class: kind }, msg);
-  toasts.append(t);
-  setTimeout(() => t.remove(), 5000);
+// Canto da tela (avisos e downloads). É um popover pra ficar por cima até das janelas abertas.
+let _canto;
+export const canto = () => _canto ||= document.body.appendChild(h('div.toasts', { popover: 'manual' }, toasts = h('div.avisos', { role: 'status' })));
+export function trazer() { const c = canto(); try { if (c.matches(':popover-open')) c.hidePopover(); c.showPopover(); } catch { /* navegador sem popover: fica no fluxo normal */ } }
+export function toast(msg, kind = '', acao) {
+  canto(); const t = h('div.toast', { class: kind }, msg, acao && h('button', { onclick: () => { t.remove(); acao[1](); } }, acao[0]));
+  toasts.append(t); trazer(); setTimeout(() => t.remove(), acao ? 9000 : 5000);
 }
 
 export function modal(title, body, { wide } = {}) {
@@ -52,7 +54,7 @@ export function modal(title, body, { wide } = {}) {
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   d.addEventListener('close', () => d.remove());
   document.body.append(d);
-  d.showModal();
+  d.showModal(); trazer();
   return d;
 }
 

@@ -1,8 +1,8 @@
 // Entende os mods do The Choicer Voicer (zip, rar ou 7z).
 // Cena com vídeo: dub_video + falas com tempo. Pacote de falas: só áudio e imagem.
-import { ZipReader, ZipWriter, BlobReader, BlobWriter, TextWriter, configure } from '../vendor/zip.min.js';
+import { Reader, ZipReader, ZipWriter, BlobReader, BlobWriter, TextWriter, configure } from '../vendor/zip.min.js';
 import { packs } from './banco.js';
-import { baixar } from './gamebanana.js';
+import { baixar, pedaco } from './gamebanana.js';
 import { decodificar } from './audio.js';
 
 configure({ useWebWorkers: false });
@@ -42,7 +42,7 @@ const aspas = (s) => s.replace(/^[“"]([\s\S]*)[”"]$/, '$1').trim();
 const personagemDoNome = (n) => stem(n).replace(/^\d+[_\-. ]*/, '').replace(/[_ ]?\d+-\d+$/, '').replace(/[_ ]*\d+$/, '').replace(/_/g, ' ').trim();
 
 async function abrir(blob) {
-  const zr = new ZipReader(new BlobReader(blob));
+  const zr = new ZipReader(blob instanceof Reader ? blob : new BlobReader(blob));
   const dirs = new Map();
   for (const e of await zr.getEntries()) {
     if (e.directory || /(^|\/)(__MACOSX|\._)/.test(e.filename)) continue;
@@ -52,6 +52,39 @@ async function abrir(blob) {
     dirs.get(d).set(path.slice(i + 1).toLowerCase(), { e, name: path.slice(i + 1) });
   }
   return dirs;
+}
+// Lê um zip que ainda está no site, só os pedacinhos que interessam.
+class Remoto extends Reader {
+  constructor(file, signal) { super(file); this.file = file; this.size = file.size; this.signal = signal; this.blocos = new Map(); this.vivos = 0; this.fila = []; }
+  async bloco(n) {
+    const T = 16384; if (this.blocos.has(n)) return this.blocos.get(n);
+    const p = (async () => { if (this.vivos >= 16) await new Promise((r) => this.fila.push(r)); this.vivos++; try { return await pedaco(this.file, n * T, Math.min(this.size, (n + 1) * T), this.signal); } finally { this.vivos--; this.fila.shift()?.(); } })();
+    this.blocos.set(n, p); return p;
+  }
+  async readUint8Array(at, len) {
+    const T = 16384; len = Math.min(len, this.size - at); const out = new Uint8Array(len), a = Math.floor(at / T), b = Math.floor((at + len - 1) / T);
+    const ps = await Promise.all(Array.from({ length: b - a + 1 }, (_, i) => this.bloco(a + i)));
+    ps.forEach((p, i) => { const ini = (a + i) * T - at; out.set(p.subarray(Math.max(0, -ini), len - ini), Math.max(0, ini)); }); return out;
+  }
+}
+const elencoDe = (ls) => { const n = new Map(); for (const l of ls) n.set(l.char, (n.get(l.char) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1]).slice(0, 24); };
+const chaveGb = (mod, file) => ({ key: 'gb:' + file.id, title: mod.title, thumb: mod.thumb, author: mod.author, url: mod.url, gb: { mod: { id: mod.id, title: mod.title, author: mod.author, url: mod.url, thumb: mod.thumb }, file } });
+const espiados = new Map();
+/** Diz as cenas, vozes e falas de um mod sem baixar. Só dá em .zip, e pacotes gigantes ficam de fora. */
+export function espiar(mod, file) {
+  if (!/\.zip$/i.test(file.name) || !file.seguro) return Promise.reject(new Error('Só depois de baixar'));
+  if (!espiados.has(file.id)) {
+    const ctl = new AbortController(), limite = setTimeout(() => ctl.abort(), 25000);
+    const p = (async () => {
+      const dirs = await abrir(new Remoto(file, ctl.signal)); let textos = 0; for (const f of dirs.values()) for (const k of f.keys()) if (/\.(ini|txt)$/.test(k)) textos++;
+      if (textos > 260) throw new Error('Pacote grande demais pra espiar');
+      const out = []; for (const [dir, files] of [...dirs].sort((a, b) => byName(a[0], b[0]))) out.push(...await lerPasta(dir, files));
+      if (!out.length) throw new Error('Esse arquivo não tem nenhuma cena ou fala que o jogo entenda');
+      return { ...chaveGb(mod, file), size: file.size, previa: true, scenes: out.map((s) => ({ id: s.id, title: s.title, tipo: s.tipo, falas: s.lines.length, papeis: new Set(s.lines.map((l) => l.char)).size, elenco: elencoDe(s.lines), thumb: '' })) };
+    })().finally(() => clearTimeout(limite));
+    espiados.set(file.id, p); p.catch(() => espiados.delete(file.id));
+  }
+  return espiados.get(file.id);
 }
 const texto = (f) => f.e.getData(new TextWriter());
 const dados = (f) => f.e.getData(new BlobWriter(MIME[ext(f.name)] || 'application/octet-stream'));
@@ -118,7 +151,7 @@ export async function importar(blob, { key, title, thumb = '', author = '', url 
   const meta = { key, title, thumb, author, url, gb, size: zip.size, addedAt: Date.now(), scenes: [] };
   for (const s of scenes) {
     const im = s.lines.find((l) => l.img)?.img || s.icone;
-    meta.scenes.push({ id: s.id, title: s.title, tipo: s.tipo, falas: s.lines.length, papeis: new Set(s.lines.map((l) => l.char)).size, thumb: im && meta.scenes.length < 60 ? await miniatura(im) : '' });
+    meta.scenes.push({ id: s.id, title: s.title, tipo: s.tipo, falas: s.lines.length, papeis: new Set(s.lines.map((l) => l.char)).size, elenco: elencoDe(s.lines), thumb: im && meta.scenes.length < 60 ? await miniatura(im) : '' });
   }
   meta.thumb ||= meta.scenes.find((s) => s.thumb)?.thumb || '';
   meta.author ||= scenes[0].author;
@@ -131,28 +164,23 @@ export async function importarArquivo(file) {
   const hash = [...new Uint8Array(head)].slice(0, 6).map((b) => b.toString(16).padStart(2, '0')).join('');
   return importar(file, { key: `local:${hash}-${file.size}`, title: stem(file.name).replace(/_/g, ' ') });
 }
-// Se a mesma cena já está baixando (fila adiantada), só acompanha em vez de baixar de novo.
+// Downloads seguem em segundo plano, um por arquivo; quem pedir o mesmo só acompanha.
 const andando = new Map();
-export function baixarMod(mod, file, onProgress = () => {}, signal) {
+export const downloads = Object.assign(new EventTarget(), { get lista() { return [...andando.values()]; } });
+const contarPraTela = () => downloads.dispatchEvent(new Event('mudou'));
+/** `avulso`: baixado da biblioteca, então dá pra cancelar e ganha o aviso de pronto. */
+export function baixarMod(mod, file, onProgress = () => {}, { avulso } = {}) {
   let a = andando.get(file.id);
   if (!a) {
-    a = { ouvintes: new Set(), v: 0, ctl: new AbortController() }; andando.set(file.id, a);
-    a.p = baixarAgora(mod, file, (v) => { a.v = v; a.ouvintes.forEach((f) => f(v)); }, a.ctl.signal).finally(() => andando.delete(file.id));
-    a.p.catch(() => {});
-  }
-  a.ouvintes.add(onProgress); onProgress(a.v);
-  if (!signal) { a.fixo = true; return a.p; }
-  return new Promise((ok, no) => {
-    signal.addEventListener('abort', () => { a.ouvintes.delete(onProgress); if (!a.ouvintes.size && !a.fixo) a.ctl.abort(); no(new DOMException('Cancelado', 'AbortError')); });
-    a.p.then(ok, no);
-  });
+    a = { id: file.id, key: 'gb:' + file.id, nome: mod.title, ouvintes: new Set(), v: 0, ctl: new AbortController(), avulso: !!avulso }; andando.set(file.id, a); a.cancelar = () => a.ctl.abort();
+    a.p = baixarAgora(mod, file, (v) => { a.v = v; a.ouvintes.forEach((f) => f(v)); contarPraTela(); }, a.ctl.signal).finally(() => { andando.delete(file.id); contarPraTela(); });
+    a.p.then((m) => { if (a.avulso) downloads.dispatchEvent(new CustomEvent('pronto', { detail: m })); }, () => {});
+  } else if (!avulso) a.avulso = false;
+  a.ouvintes.add(onProgress); onProgress(a.v); contarPraTela(); return a.p;
 }
 async function baixarAgora(mod, file, onProgress, signal) {
-  const key = 'gb:' + file.id, ja = await packs.get(key);
-  if (ja) return ja;
-  const blob = await baixar(file, onProgress, signal);
-  onProgress(1);
-  return importar(blob, { key, title: mod.title, thumb: mod.thumb, author: mod.author, url: mod.url, gb: { mod: { id: mod.id, title: mod.title, author: mod.author, url: mod.url, thumb: mod.thumb }, file } });
+  const info = chaveGb(mod, file), ja = await packs.get(info.key); if (ja) return ja;
+  const blob = await baixar(file, onProgress, signal); onProgress(1); return importar(blob, info);
 }
 
 export async function carregarCena(key, sceneId) {

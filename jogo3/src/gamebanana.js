@@ -39,40 +39,79 @@ export async function arquivos(modId) {
 }
 
 // O link normal (/dl/123) passa por um redirecionamento que o navegador bloqueia,
-// então o jogo fala direto com os espelhos públicos do GameBanana.
-const ESPELHOS = [40, 41, 54, 45, 38, 44, 52, 36, 47, 42, 20, 39, 53, 46, 31, 37];
-let bom = 0;
+// então o jogo fala direto com os espelhos públicos do GameBanana. Uns são dezenas de vezes
+// mais rápidos que outros, então o arquivo vem em pedaços, de vários ao mesmo tempo.
+const ESPELHOS = [31, 37, 44, 45, 53, 52, 54, 38, 36, 46, 40, 39, 47, 20, 41, 42], JUNTOS = 4;
+let nota = {}; try { nota = JSON.parse(localStorage.getItem('espelhos') || '{}'); } catch { /* sem histórico */ }
+const anotar = (k, v) => { nota[k] = Math.round(nota[k] == null ? v : nota[k] * .6 + v * .4); try { localStorage.setItem('espelhos', JSON.stringify(nota)); } catch { /* tudo bem */ } };
+// Quem nunca foi medido fica no meio, na ordem da lista.
+const ordem = () => [...ESPELHOS].sort((a, b) => (nota[b] ?? 300) - (nota[a] ?? 300));
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Lê [v.pos, v.fim) de um espelho. `v` pode encolher no meio do caminho, quando outro assume o final. */
+async function trecho(k, nome, v, chegou, signal, melhor) {
+  const ctl = new AbortController(), parar = () => ctl.abort(); signal?.addEventListener('abort', parar); let timer = setTimeout(parar, 8000);
+  const t0 = performance.now(), de = v.pos;
+  try {
+    const r = await fetch(`https://filecache${k}.gamebanana.com/mods/${nome}`, { headers: { Range: `bytes=${v.pos}-${v.fim - 1}` }, signal: ctl.signal });
+    if (r.status !== 206) throw new Error('HTTP ' + r.status);
+    for (const rd = r.body.getReader(); v.pos < v.fim;) {
+      const { done, value } = await rd.read(); if (done) break;
+      clearTimeout(timer); timer = setTimeout(parar, 8000);
+      const b = value.subarray(0, v.fim - v.pos); v.partes.push(b); v.pos += b.length; chegou(b.length);
+      const s = (performance.now() - t0) / 1000; v.vel = (v.pos - de) / 1000 / s;
+      if (s > 3 && v.vel < melhor() / 6) throw new Error('lento');
+    }
+    if (v.pos < v.fim) throw new Error('cortado');
+  } finally { clearTimeout(timer); signal?.removeEventListener('abort', parar); ctl.abort(); if (!signal?.aborted) anotar(k, (v.pos - de) / Math.max(1, performance.now() - t0)); }
+}
 export async function baixar(file, onProgress = () => {}, signal) {
-  const nome = encodeURIComponent(file.name);
-  for (let i = 0; i < ESPELHOS.length; i++) {
-    const k = (bom + i) % ESPELHOS.length;
-    const ctl = new AbortController(), abort = () => ctl.abort();
-    signal?.addEventListener('abort', abort);
-    // Só troca de espelho se ele ficar 15 s sem mandar nada.
-    let timer = setTimeout(abort, 15000);
-    try {
-      const r = await fetch(`https://filecache${ESPELHOS[k]}.gamebanana.com/mods/${nome}`, { signal: ctl.signal });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const total = Number(r.headers.get('content-length')) || file.size, partes = [];
-      let got = 0, parts = [], solto = 0;
-      for (const rd = r.body.getReader(); ;) {
-        const { done, value } = await rd.read();
-        if (done) break;
-        clearTimeout(timer); timer = setTimeout(abort, 15000);
-        parts.push(value); got += value.length; solto += value.length; onProgress(got / total);
-        // A cada 32 MB vira Blob, que o navegador pode jogar pro disco: arquivo grande não enche a memória.
-        if (solto > 32e6) { partes.push(new Blob(parts)); parts = []; solto = 0; }
-      }
-      if (file.size && got !== file.size) throw new Error('arquivo incompleto');
-      bom = k;
-      return new Blob([...partes, ...parts]);
-    } catch (e) {
+  const nome = encodeURIComponent(file.name), total = file.size; if (!total) throw new Error('Arquivo vazio');
+  const bloco = Math.max(1 << 20, Math.ceil(total / 200)), fila = [], voando = new Set(), prontos = [], livres = ordem(); let got = 0, falhas = 0;
+  for (let a = 0; a < total; a += bloco) fila.push([a, Math.min(total, a + bloco)]);
+  const chegou = (n) => { got += n; falhas = 0; onProgress(got / total); }, melhor = () => Math.max(0, ...[...voando].map((v) => v.vel || 0));
+  const trabalhar = async () => {
+    let k = livres.shift();
+    while (got < total) {
       if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
-      console.warn('espelho', ESPELHOS[k], e.message);
-      onProgress(0);
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
-  }
-  throw new Error('Nenhum espelho do GameBanana respondeu');
+      if (falhas > ESPELHOS.length * 2) throw new Error('O GameBanana não está respondendo');
+      let t = fila.shift();
+      if (!t) { // acabaram os pedaços: divide o maior que ainda está vindo
+        const a = [...voando].sort((x, y) => (y.fim - y.pos) - (x.fim - x.pos))[0];
+        if (!a || a.fim - a.pos < 2e5) { await pausa(120); continue; }
+        const meio = a.pos + (a.fim - a.pos >> 1); t = [meio, a.fim]; a.fim = meio;
+      }
+      const v = { ini: t[0], pos: t[0], fim: t[1], partes: [], vel: 0 }; voando.add(v);
+      try { await trecho(k, nome, v, chegou, signal, melhor); }
+      catch { falhas++; if (v.pos < v.fim) fila.unshift([v.pos, v.fim]); livres.push(k); k = livres.shift(); if (!signal?.aborted) await pausa(Math.min(2000, falhas * 60)); }
+      finally { voando.delete(v); if (v.partes.length) prontos.push([v.ini, new Blob(v.partes)]); } // Blob pode ir pro disco: arquivo grande não enche a memória
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(JUNTOS, Math.ceil(total / 3e5)) }, trabalhar));
+  const blob = new Blob(prontos.sort((a, b) => a[0] - b[0]).map((x) => x[1])); if (blob.size !== total) throw new Error('O arquivo veio incompleto');
+  return blob;
+}
+/** Lê só um pedacinho do arquivo, sem baixar o resto (serve pra espiar o índice do zip).
+ *  Se um espelho demora, outro entra na corrida e vale o primeiro que chegar. */
+const demora = {}; let vaga = 0;
+export function pedaco(file, a, b, signal) {
+  const url = (k) => `https://filecache${k}.gamebanana.com/mods/${encodeURIComponent(file.name)}`, n = vaga++;
+  // Entre os mais ágeis, reveza; os ainda não medidos entram no meio.
+  const l = ordem().sort((x, y) => (demora[x] ?? 500) - (demora[y] ?? 500)), topo = l.splice(0, 4); for (let i = 0; i < n % 4; i++) topo.push(topo.shift()); l.unshift(...topo);
+  return new Promise((ok, ruim) => {
+    const ctl = new AbortController(); let i = 0, vivos = 0, timer;
+    const fim = (fn, v) => { clearTimeout(timer); signal?.removeEventListener('abort', cancelar); fn(v); ctl.abort(); }, cancelar = () => fim(ruim, new DOMException('Cancelado', 'AbortError'));
+    const largar = async () => {
+      clearTimeout(timer); if (i >= 8) { if (!vivos) fim(ruim, new Error('Não deu pra espiar o arquivo')); return; }
+      const k = l[i++], t0 = performance.now(); vivos++; timer = setTimeout(() => { demora[k] = Math.max(demora[k] ?? 0, 900); largar(); }, 600);
+      try {
+        const r = await fetch(url(k), { headers: { Range: `bytes=${a}-${b - 1}` }, signal: ctl.signal }); if (r.status !== 206) throw new Error('HTTP ' + r.status);
+        const x = new Uint8Array(await r.arrayBuffer()); if (x.length !== b - a) throw new Error('cortado');
+        const d = performance.now() - t0; demora[k] = demora[k] == null ? d : demora[k] * .6 + d * .4; fim(ok, x);
+      } catch { vivos--; if (!ctl.signal.aborted) { demora[k] = 5000; largar(); } }
+    };
+    if (signal?.aborted) return cancelar(); signal?.addEventListener('abort', cancelar); largar();
+  });
 }
 
 export const IDIOMAS = [['', 'Qualquer idioma'], ['PT-BR', 'Português'], ['LATINO', 'Espanhol latino'], ['ENG', 'Inglês'], ['RUS', 'Russo'], ['GERMAN', 'Alemão'], ['JAPANESE', 'Japonês'], ['FRENCH', 'Francês']];
