@@ -10,24 +10,26 @@ Crie a sala e mande o convite. Não existe servidor do jogo: o PeerJS (gratuito)
 Para rodar no seu PC, abra `jogar.bat` (precisa do Node.js) e deixe a janela preta aberta. O jogo abre em http://localhost:5174, e esse endereço só funciona no seu PC.
 
 ## Como funciona
-1. **Sala**: o dono escolhe a cena em Cenas e ela baixa sozinha pra todo mundo. Qualquer um pode pedir a próxima cena, que já vai baixando durante a gravação.
-2. **Papéis**: cada um pega um ou mais. Duas pessoas no mesmo papel geram duas versões. Papel vazio fica com a voz original.
-3. **Gravar**: Espaço grava e para, O ouve o original, P ouve seu take, setas trocam de fala.
-4. **Assistir**: todos veem juntos e baixam o vídeo. As cenas prontas ficam em Minhas dublagens. A tecla F abre a tela cheia.
+1. **Sala**: o dono escolhe a cena em Cenas e ela baixa sozinha pra todo mundo. Antes de baixar já dá pra ver as vozes e quantas falas cada uma tem. Qualquer um pode pedir uma cena, e o dono aceita ou recusa. O canto da tela mostra quanto falta pra cada pessoa.
+2. **Papéis**: cada um clica nos seus. Um personagem é de uma pessoa só, e papel vazio fica com a voz original.
+3. **Gravar**: Espaço grava e para, O ouve o original, P ouve seu take, setas trocam de fala. A barra começa em "prepara", que não conta. Tem efeitos prontos (Cinema, Eco, Rádio...) e Ajustar voz (volume, grave, agudo, tom e eco).
+4. **Assistir**: todos veem juntos e baixam o vídeo, com ou sem legenda e nomes. Cada um pode regravar só as próprias falas. As cenas prontas ficam em Minhas dublagens, e o botão Regravar abre a cena de novo sem baixar. A tecla F abre a tela cheia.
 
 ## Outros modos e opções
 - **Papagaio**: em vez de dublar, todo mundo imita a mesma fala e ganha nota de ritmo e tom. O dono escolhe quantas falas jogar.
 - **Criar cena**: corte um vídeo seu ou do Internet Archive (até 3 min 30 s), segure F enquanto alguém fala e salve. Aceita legenda .srt, .vtt e .ass.
-- **Perfil**: ponha uma foto do PC e arraste a boca pra cima dela.
-- **Regras da sala**: votação, limite de takes, abertura e chat de voz (desligado de fábrica; muta todo mundo na gravação).
-- **Vídeo**: com ou sem o nome de quem dubla, com ou sem legenda, 720p ou 1080p.
+- **Perfil**: ponha uma foto do PC, enquadre com zoom e, se quiser, arraste a boca pra cima dela. Clique em alguém pra ver o cartão dele.
+- **Regras da sala**: votação, limite de takes, abertura com o elenco, fila livre e chat de voz. Tudo vem desligado, e o chat muta todo mundo na gravação.
+- **Vídeo**: legenda e nome de quem dubla, na sua tela e no arquivo, em 720p ou 1080p.
+- **Traduzir legenda**: na gravação, em português, feito no seu PC. Só aparece no Chrome de computador.
 
 ## Onde ficam os arquivos
 Tudo fica guardado dentro do navegador de cada um. Para limpar: Cenas > Baixadas > Liberar espaço.
 
-Use fone. Se sua voz sair atrasada, mexa em Configurações > Som.
+Use fone. O microfone liga sozinho na gravação, e em Configurações > Som dá pra trocar e ouvir a própria voz. Se sua voz sair atrasada, mexa em Configurações > Som.
 
 ## Se algo der errado
+- **Download lento**: o jogo puxa de até 4 servidores do GameBanana ao mesmo tempo e larga os lentos. Se só uma pessoa demora, é a internet dela.
 - **Mod não baixa**: baixe na página do mod e arraste o .zip, .rar ou .7z para Cenas.
 - **Amigo não conecta**: algumas redes (faculdade, 4G) bloqueiam conexão direta. Dá para usar outro servidor em `src/config.js`.
 - **O anfitrião não pode fechar a aba**: a sala vive no navegador dele.
@@ -38,6 +40,8 @@ Use fone. Se sua voz sair atrasada, mexa em Configurações > Som.
 | `src/telas/` | Uma tela por arquivo |
 | `src/sala.js` | Sala online e regras da partida |
 | `src/gamebanana.js` | Busca e download |
+| `src/bandeja.js` | Downloads e pedidos no canto da tela |
+| `src/traduzir.js` | Tradução da legenda |
 | `src/mods.js` | Leitura dos mods |
 | `src/estudio3d.js` | Palco 3D do Papagaio |
 | `src/conversa.js` | Chat de voz |
