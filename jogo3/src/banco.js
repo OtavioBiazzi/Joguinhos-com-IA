@@ -27,6 +27,7 @@ export const packs = {
 };
 export const dubs = {
   list: () => tx(['dublagens'], 'readonly', (t) => t.objectStore('dublagens').getAll()).then((l) => l.sort((a, b) => b.date - a.date)),
+  get: (id) => tx(['dublagens'], 'readonly', (t) => t.objectStore('dublagens').get(id)),
   save: (d) => tx(['dublagens'], 'readwrite', (t) => t.objectStore('dublagens').put(d)),
   remove: (id) => tx(['dublagens'], 'readwrite', (t) => t.objectStore('dublagens').delete(id)),
 };

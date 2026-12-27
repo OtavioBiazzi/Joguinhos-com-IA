@@ -1,4 +1,4 @@
-import { h, btn, icon, avatar, toast, trazer, put, fmtTime, saveFile, rostoSVG } from '../ui.js';
+import { h, btn, perguntar, icon, avatar, toast, trazer, put, fmtTime, saveFile, rostoSVG } from '../ui.js';
 import { ajustes, salvar, contar } from '../ajustes.js';
 import { Mistura, acordar, ctx } from '../audio.js';
 import { Palco } from '../palco.js';
@@ -7,6 +7,8 @@ import { sala } from '../sala.js';
 import { player, volume, telaCheia } from '../player.js';
 import { legendaDe, traduzirCena, temTradutor } from '../traduzir.js';
 import { telaGravar } from './gravar.js';
+import { abrirEditor, editorAberto, projetoDa } from './editor.js';
+import { limparEdicao } from '../edicao.js';
 import { rostoDe } from './perfil.js';
 import { filaDeCenas, botaoLado, pedirPapagaio } from './sala.js';
 import { abrirCatalogo } from './biblioteca.js';
@@ -15,8 +17,8 @@ const ABERTURA = 3;
 const FORMATOS = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
 export function telaAssistir() {
-  const cena = sala.cena, tela = h('main.assistir'), palco = new Palco('palco', ajustes.qualidade), inicio = Date.now(), prontos = {};
-  let versao = 0, mist = null, raf, morto = false, vez = 0, rec = null, tocou = false, abriu, boca = null, falando = null, video = null, rostos = new Map(), contou = false, prep = null, avulsa = null, refeito = 0;
+  const cena = sala.cena, tela = h('main.assistir'), palco = new Palco('palco', ajustes.qualidade), inicio = Date.now(), prontos = {}, projetos = {}, recebidas = {};
+  let versao = 0, mist = null, raf, morto = false, vez = 0, rec = null, tocou = false, abriu, boca = null, falando = null, video = null, rostos = new Map(), contou = false, prep = null, avulsa = null, refeito = sala.estado.refeito?.n || 0;
   const placa = h('div.placa'), barra = h('i'), tempo = h('span.osd'), legenda = h('p.legenda'), faixa = h('p.legenda-baixo'), baixa = h('section.baixa'), depois = h('section.depois'), abas = h('div.abas'), turma = h('aside.turma'), urna = h('div.urna');
   const quem = (id) => sala.estado?.players.find((p) => p.id === id), linhaEm = (t) => cena.lines.findLast((l) => l.times.some((x) => t >= x && t <= x + l.dur + .3));
   const aoVivo = h('div.moldura', palco.canvas, placa, legenda), sob = h('div.sob'), palanque = h('div.palanque', aoVivo, h('div.trilho', barra), sob);
@@ -42,22 +44,31 @@ export function telaAssistir() {
     if (tocando) { put(baixa, h('h2', cena.title), h('p.nota', 'Tocando pra todo mundo.'), A && btn('Parar', { ic: 'square', onclick: () => sala.play(-1) })); return put(depois); }
     if (!tocou) put(baixa, h('h2', cena.title), A ? h('button.btn.prim.grande', { onclick: () => sala.play(versao) }, icon('play'), 'Dar o play pra todos') : h('p.nota', 'Tudo pronto. O dono da sala dá o play.'));
     else {
-      const novo = f && !velho && f.opc === opcoes(); if (prep) { prep.texto = h('span', 'Preparando 0%'); }
+      const novo = f && !velho && f.opc === opcoes(), edita = !prep && btn('Editar vídeo', { kind: 'grande', onclick: () => editar() }), dela = !prep && recebidas[versao] && btn('Abrir edição de ' + recebidas[versao].quem, { onclick: async () => { if (!projetos[versao]?.ed || await perguntar('Abrir a edição de ' + recebidas[versao].quem + '?', 'Ela entra no lugar da sua edição deste vídeo.', 'Abrir')) editar(true); } }); if (prep) { prep.texto = h('span', 'Preparando 0%'); }
       put(baixa, h('h2', cena.title), velho && h('p.nota', `${s.refeito.quem} regravou. O vídeo sai com a voz nova.`),
-        h('button.btn.prim.grande', { disabled: !!prep, onclick: () => novo ? saveFile(f.blob, f.nome) : preparar() }, prep ? prep.texto : [icon('download'), 'Baixar vídeo']),
+        h('button.btn.prim.grande', { disabled: !!prep, onclick: () => novo ? saveFile(f.blob, f.nome) : preparar() }, prep ? prep.texto : [icon('download'), 'Baixar vídeo']), edita, dela,
         prep ? h('p.nota', `Leva ${fmtTime(cena.fim)}, o tempo da cena. Deixe essa aba aberta. `, btn('Cancelar', { kind: 'mini ghost', onclick: () => parar() })) : [opcao('nomeNoVideo', 'Com o nome de quem dubla'), opcao('legendaNoVideo', 'Com legenda')], n > 1 && abas);
     }
     const meu = tocou && !prep && sala.linhasDe(sala.pid).length > 0;
-    put(depois, (A || meu) && tocou && !prep && [h('h3', 'E agora?'), h('div.acoes', A && (prox ? btn('Próxima: ' + (prox.title.length > 26 ? prox.title.slice(0, 25) + '…' : prox.title), { ic: 'ff', onclick: () => sala.passarDaFila() }) : btn('Escolher a próxima', { ic: 'ff', onclick: abrirCatalogo })),
+    put(depois, (A || meu) && tocou && !prep && [h('h3', 'E agora?'), h('div.acoes', A && (prox ? btn('Próxima: ' + (prox.title.length > 26 ? prox.title.slice(0, 25) + '…' : prox.title), { ic: 'ff', onclick: () => sala.passarDaFila() }) : btn('Escolher a próxima', { ic: 'ff', onclick: () => abrirCatalogo() })),
       meu && btn('Regravar minhas falas', { onclick: regravar }), A && [btn('Ver juntos de novo', { onclick: () => sala.play(versao) }), btn('Trocar papéis', { onclick: () => sala.irPapeis() }), btn('Papagaio', { onclick: () => pedirPapagaio() })])]);
   }
   // Mudou uma opção ou alguém regravou: o vídeo é refeito em silêncio e baixa sozinho no fim.
   function preparar() { prep = {}; tocar(versao, true); }
   // Cada um refaz só as falas que quiser. O resto da cena, e dos outros, fica como está.
   function regravar() {
-    video?.video.pause(); const d = avulsa = h('dialog.catalogo.avulsa'), t = telaGravar({ volta: () => d.close() }); d.append(h('div.topo-avulsa', btn('Voltar pro vídeo', { ic: 'arrow-left', kind: 'preto', onclick: () => d.close() }), h('p', 'Escolha uma fala e regrave. As outras ficam como estão.')), t);
-    d.addEventListener('close', () => { t.sair(); d.remove(); avulsa = null; }); document.body.append(d); d.showModal(); trazer();
+    video?.video.pause(); const d = avulsa = h('dialog.catalogo.avulsa'), t = telaGravar({ volta: () => d.close() }); d.append(h('div.topo-avulsa', btn('Voltar pro vídeo', { ic: 'arrow-left', kind: 'preto', onclick: async () => { const n = t.mudadas(); if (n && await perguntar('Usar o que você regravou?', n === 1 ? 'Você regravou uma fala e ainda não confirmou.' : `Você regravou ${n} falas e ainda não confirmou.`, 'Usar as novas', 'Deixar as antigas')) t.usar(); d.close(); } }), h('p', 'Escolha uma fala e regrave. As outras ficam como estão.')), t);
+    d.addEventListener('cancel', (e) => { if (e.target === d && t.mudadas()) { e.preventDefault(); d.querySelector('.topo-avulsa .btn').click(); } }); d.addEventListener('close', () => { t.sair(); d.remove(); avulsa = null; }); document.body.append(d); d.showModal(); trazer();
   }
+  // Editor: cortes, volumes e faixas. A edição fica guardada junto com a dublagem.
+  async function editar(dela) {
+    video?.video.pause(); const v = versao, id = `${inicio}-${v}`, salvo = await dubs.get(id).catch(() => null), p = projetoDa(cena, v); p.ed = projetos[v]?.ed || salvo?.projeto?.ed; projetos[v] = p; await acordar();
+    if (dela === true && recebidas[v]) { const e = limparEdicao(recebidas[v].ed, cena, p.takes); if (e) p.ed = e; else toast('Essa edição não abriu aqui', 'erro'); }
+    if (!morto && !mist) abrirEditor({ cena, projeto: p, d: { id, title: cena.title, item: sala.estado.pack, thumb: prontos[v]?.thumb || sala.estado.pack?.thumb },
+      enviar: sala.modo === 'solo' ? null : (e) => { sala.agir({ t: 'edicao', v, r: sala.estado.rodada, texto: JSON.stringify(e) }); toast('Mandei. Cada um pode abrir, mexer e baixar.'); } });
+  }
+  const chegou = ({ detail: m }) => { if (m.r !== sala.estado?.rodada || m.v >= sala.versoes) return; try { recebidas[m.v] = { quem: String(m.quem || 'Alguém').slice(0, 40), ed: JSON.parse(m.texto) }; } catch { return; } toast(`${recebidas[m.v].quem} mandou a edição do vídeo.`, '', !editorAberto() && ['Abrir', () => { if (!morto && !mist) { versao = m.v; tocou = true; editar(true); } }]); if (!mist) painel(); };
+  const sairDoEditor = () => { const e = editorAberto(); if (e) { e.close(); toast('Sua edição ficou guardada. É só abrir Editar de novo.'); } };
   const opcoes = () => [ajustes.nomeNoVideo, ajustes.legendaNoVideo, ajustes.tamanhoLegenda, ajustes.traduzir].join();
   function mostrarPlayer() {
     const f = prontos[versao]; video?.fechar(); video = null; let novo = palanque;
@@ -69,7 +80,7 @@ export function telaAssistir() {
   }
   async function tocar(v, quieto) {
     const p = quieto ? prep : null; parar(); if (v < 0) return; prep = p;
-    if (!quieto) { avulsa?.close(); if (cine.firstChild !== palanque) { video?.fechar(); video = null; cine.firstChild.replaceWith(palanque); } } else video?.video.pause();
+    if (!quieto) { sairDoEditor(); if (avulsa?.isConnected) { avulsa.querySelector('.gravar').usar(); avulsa.close(); } if (cine.firstChild !== palanque) { video?.fechar(); video = null; cine.firstChild.replaceWith(palanque); } } else video?.video.pause();
     versao = v; const minha = ++vez; painel();
     try { await abriu; await acordar(); await preparaRostos(); } catch { return; }
     await palco.preparar(0); if (minha !== vez || morto) return;
@@ -91,17 +102,17 @@ export function telaAssistir() {
   function parar(fim) {
     if (!mist) { if (prep) { prep = null; vez++; } return; } const quieto = !!prep; prep = null; vez++; mist.parar(); mist = null; palco.parar(); palco.copia = null; tocou = true; tela.classList.remove('rodando'); falando = boca = null;
     if (rec) { rec.valeu = !!fim; if (rec.r.state !== 'inactive') rec.r.stop(); rec = null; }
-    legenda.textContent = ''; put(placa); turma.querySelectorAll('.falando').forEach((e) => e.classList.remove('falando')); if (!morto) painel();
+    escrever(''); put(placa); turma.querySelectorAll('.falando').forEach((e) => e.classList.remove('falando')); if (!morto) painel();
     if (fim && !quieto && sala.anfitriao) sala.abrirVotacao();
   }
   async function guardar(v, blob, { opc, refeito, baixar, comLegenda, ini }) {
-    const s = sala.estado, titulo = cena.title, c = document.createElement('canvas'); c.width = 320; c.height = 240;
+    const s = sala.estado, projeto = s ? projetoDa(cena, v) : null, titulo = cena.title, c = document.createElement('canvas'); c.width = 320; c.height = 240;
     if (!Object.keys(prontos).length) contar('cenas');
     const im = palco.imgs.get(cena.lines[0].image); if (im) { const k = Math.max(320 / im.width, 240 / im.height); c.getContext('2d').drawImage(im, (320 - im.width * k) / 2, (240 - im.height * k) / 2, im.width * k, im.height * k); }
     const thumb = im ? c.toDataURL('image/jpeg', .8) : '';
     const nome = `${titulo}${s && sala.versoes > 1 ? ' - versão ' + (v + 1) : ''} (dublado).${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
     prontos[v] = { blob, nome, opc, thumb, refeito, comLegenda, ini }; if (!morto && !mist) { mostrarPlayer(); painel(); } if (baixar && !morto) saveFile(blob, nome);
-    try { await dubs.save({ id: `${inicio}-${v}`, title: titulo, elenco: [...rostos.values()].filter((r) => r.p.total).map((r) => r.p.name).join(', '), nome, blob, thumb: thumb || s?.pack?.thumb || '', date: Date.now(), item: s?.pack || null }); }
+    try { const antes = await dubs.get(`${inicio}-${v}`); if (antes?.projeto?.ed) projeto.ed = antes.projeto.ed; await dubs.save({ id: `${inicio}-${v}`, title: titulo, elenco: [...rostos.values()].filter((r) => r.p.total).map((r) => r.p.name).join(', '), nome, blob, thumb: thumb || s?.pack?.thumb || '', date: Date.now(), item: s?.pack || null, projeto }); }
     catch { toast('Sem espaço pra guardar em Minhas dublagens, mas dá pra baixar agora.', 'erro'); }
   }
   function quadro() {
@@ -119,8 +130,8 @@ export function telaAssistir() {
   const play = ({ detail }) => tocar(detail.versao), mudou = () => { const r = sala.estado?.refeito; if (r && r.n !== refeito) { refeito = r.n; toast(`${r.quem} regravou. Dá pra ver de novo com a voz nova.`); } lateral(); votar(); if (!mist) painel(); }, visivel = () => { if (document.hidden && rec) rec.furou = true; };
   const tecla = (e) => { if (e.key.toLowerCase() === 'f' && !e.target.matches('input,select') && !document.querySelector('dialog[open]')) telaCheia(video ? video.querySelector('.moldura') : aoVivo); };
   const cine = h('section.cinema', palanque, faixa, h('div.fim', baixa, urna, depois)); tela.append(turma, cine);
-  sala.addEventListener('play', play); sala.addEventListener('mudou', mudou); document.addEventListener('visibilitychange', visivel); addEventListener('keydown', tecla);
-  tela.sair = () => { morto = true; avulsa?.close(); parar(); cancelAnimationFrame(raf); palco.fechar(); video?.fechar(); if (document.fullscreenElement) document.exitFullscreen(); sala.removeEventListener('play', play); sala.removeEventListener('mudou', mudou); document.removeEventListener('visibilitychange', visivel); removeEventListener('keydown', tecla); };
+  sala.addEventListener('play', play); sala.addEventListener('mudou', mudou); sala.addEventListener('edicao', chegou); document.addEventListener('visibilitychange', visivel); addEventListener('keydown', tecla);
+  tela.sair = () => { morto = true; avulsa?.close(); sairDoEditor(); parar(); cancelAnimationFrame(raf); palco.fechar(); video?.fechar(); if (document.fullscreenElement) document.exitFullscreen(); sala.removeEventListener('play', play); sala.removeEventListener('mudou', mudou); sala.removeEventListener('edicao', chegou); document.removeEventListener('visibilitychange', visivel); removeEventListener('keydown', tecla); };
   abriu = palco.abrir(cena); abriu.then(() => !mist && palco.mostrar(0, 4)).catch((e) => toast(e.message, 'erro'));
   if (ajustes.traduzir && temTradutor) traduzirCena(cena).catch(() => {});
   mudou(); quadro(); return tela;

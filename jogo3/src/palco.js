@@ -54,9 +54,15 @@ export class Palco {
     this.t = t; this.relogio = null;
     const v = this.video; if (!v) return;
     v.pause();
-    if (Math.abs(v.currentTime - t) > .04) { const p = evento(v, 'seeked', 6000).catch(() => {}); v.currentTime = Math.min(t, Math.max(0, (this.dur || t) - .05)); await p; }
+    if (Math.abs(v.currentTime - t) > .04) { const p = evento(v, 'seeked', 6000).catch(() => {}); v.currentTime = Math.max(this.ogv ? .01 : 0, Math.min(t, Math.max(0, (this.dur || t) - .05))); await p; } // no ogv, pedir 0 exato cai em 1 s
     // O ogv parado não desenha o quadro novo sozinho: anda um tiquinho, mudo, e para.
     if (this.ogv) { const de = v.currentTime; try { await v.play(); } catch { return; } for (let i = 0; i < 40 && v.currentTime - de < .04; i++) await new Promise((r) => setTimeout(r, 16)); if (!this.relogio) v.pause(); }
+  }
+  /** Para no quadro exato de `t`, pra editar quadro a quadro. */
+  async exato(t) {
+    this.vez = (this.vez || 0) + 1; this.t = t; this.relogio = null; const v = this.video; if (!v) return; v.pause(); const x = Math.min(Math.max(this.ogv ? .01 : 0, t), Math.max(0, (this.dur || t) - .05)) + (this.ogv ? .001 : .002);
+    if (this.ogv || Math.abs(v.currentTime - x) > .004) { const p = evento(v, 'seeked', 6000).catch(() => {}); v.currentTime = x; await p; }
+    if (this.ogv) { const de = v.currentTime; try { await v.play(); } catch { return; } for (let i = 0; i < 40 && !this.relogio && v.currentTime - de < .01; i++) await new Promise((r) => setTimeout(r, 8)); if (!this.relogio) v.pause(); }
   }
   /** Mostra o primeiro momento da fala. Se a cena abre no preto, anda até aparecer alguma imagem. */
   async mostrar(t, ate = t + 2) {

@@ -4,7 +4,7 @@ import { ajustes, salvar, REGRAS } from './ajustes.js';
 import { fotos, fotoValida } from './ui.js';
 import { packs } from './banco.js';
 import { limparAjuste } from './audio.js';
-import { baixarMod, carregarCena, importar } from './mods.js';
+import { baixarMod, carregarCena, importar, downloads } from './mods.js';
 
 const PREFIXO = 'dublai-v1-', LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, PEDACO = 128 * 1024;
 const SILENCIO = 15000; // sem sinal por 15 s = caiu
@@ -27,6 +27,7 @@ export function lembrarTurma() {
   const nova = eles.map((p) => ({ ...limparPerfil(p), foto: fotos.get(p.id) || '' })); salvar({ turma: [...nova, ...ajustes.turma.filter((t) => !nova.some((x) => x.name === t.name))].slice(0, 4) });
 }
 
+let apertado = false; addEventListener('pointerdown', () => { apertado = true; }, true); for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => { apertado = false; }, true);
 class Sala extends EventTarget {
   ativa = false; takes = new Map(); conns = new Map(); cena = null;
   get anfitriao() { return this.ativa && this.modo !== 'convidado'; }
@@ -136,11 +137,12 @@ class Sala extends EventTarget {
     if (m.t === 'perfil') Object.assign(p, limparPerfil(m.perfil));
     else if (m.t === 'foto') { if (m.foto && !fotoValida(m.foto)) return; if (m.foto) fotos.set(pid, m.foto); else fotos.delete(pid); this.transmitir({ t: 'foto', pid, foto: m.foto }); }
     else if (m.t === 'tenho') p.tem = [...new Set([...(p.tem || []), txt(m.key, 60)])].slice(-12);
-    else if (m.t === 'pedir') { const k = p.host ? m.pack : limparPedido(m.pack); if (!k || s.fila.length >= 12 || s.fila.some((x) => x.key === k.key && x.sceneId === k.sceneId)) return; if (p.host || s.regras.filaLivre) s.fila.push({ ...k, de: p.name }); else if (s.pedidos.length < 8 && !s.pedidos.some((x) => x.key === k.key && x.sceneId === k.sceneId)) s.pedidos.push({ ...k, de: p.name, pid }); else return; }
-    else if (m.t === 'resposta' && p.host) { const [k] = s.pedidos.splice(m.i, 1); if (!k) return; this.falar(k.pid, m.sim ? `Aceitaram: ${k.title}` : `Dessa vez não rolou: ${k.title}`); if (m.sim === 'agora') { const { pid: _, ...item } = k; this.passar(item); return; } if (m.sim && s.fila.length < 12) { const { pid: _, ...item } = k; s.fila.push(item); } }
+    else if (m.t === 'pedir') { const k = p.host ? m.pack : limparPedido(m.pack), troca = !p.host && !!m.troca && !!s.pack; if (!k || (!troca && s.fila.length >= 12 || s.fila.some((x) => x.key === k.key && x.sceneId === k.sceneId))) return; if (troca && s.pack.key === k.key && s.pack.sceneId === k.sceneId) { this.falar(pid, 'Essa já é a cena de agora'); return; } if (!troca && (p.host || s.regras.filaLivre)) { if (!s.pack && s.fase === 'sala') { this.passar(k); return; } s.fila[p.host && m.frente ? 'unshift' : 'push']({ ...k, de: p.name }); if (!p.host) this.avisar('aviso', `${p.name} pôs na fila: ${k.title}`); } else if (s.pedidos.some((x) => x.key === k.key && x.sceneId === k.sceneId)) { this.falar(pid, 'Essa cena já foi pedida'); return; } else if (s.pedidos.length >= 8) { this.falar(pid, 'Já tem pedido demais esperando o dono da sala'); return; } else if (s.pedidos.length < 8 && !s.pedidos.some((x) => x.key === k.key && x.sceneId === k.sceneId)) s.pedidos.push({ ...k, de: p.name, pid, troca }); else return; }
+    else if (m.t === 'resposta' && p.host) { const n = s.pedidos.findIndex((x) => x.key === m.key && x.sceneId === m.sceneId), [k] = n < 0 ? [] : s.pedidos.splice(n, 1); if (!k) return; this.falar(k.pid, m.sim ? `Aceitaram: ${k.title}` : `Dessa vez não rolou: ${k.title}`); if (m.sim === 'agora' || (m.sim && !s.pack && s.fase === 'sala')) { const { pid: _, troca: _t, ...item } = k; s.fila = s.fila.filter((x) => x.key !== k.key || x.sceneId !== k.sceneId); this.passar(item); return; } if (m.sim && s.fila.length < 12) { const { pid: _, troca: _t, ...item } = k; if (!s.fila.some((x) => x.key === k.key && x.sceneId === k.sceneId)) s.fila.push(item); } }
     else if (m.t === 'regravei' && s.fase === 'assistir') s.refeito = { n: (s.refeito?.n || 0) + 1, quem: p.name };
+    else if (m.t === 'edicao') { if (s.fase !== 'assistir' || m.r !== s.rodada || typeof m.texto !== 'string' || m.texto.length > 4e5) return; const e = { t: 'edicao', de: pid, quem: p.name, v: m.v | 0, r: s.rodada, texto: m.texto }; this.transmitir(e, pid); if (pid !== this.pid) this.avisar('edicao', e); return; }
     else if (m.t === 'mic') p.mic = ['ok', 'bloqueado', 'erro'].includes(m.v) ? m.v : '';
-    else if (m.t === 'prog-fila') { if (!s.fila.some((x) => x.key === m.key)) return; p.vindo = { [txt(m.key, 60)]: faixa(m.v, 0, 1, 0) }; }
+    else if (m.t === 'prog-fila') { if (!s.fila.some((x) => x.key === m.key)) return; p.vindo = Object.fromEntries([...Object.entries(p.vindo || {}).filter(([k]) => k !== m.key), [txt(m.key, 60), faixa(m.v, 0, 1, 0)]].slice(-4)); }
     else if (m.t === 'tirar-fila' && p.host) s.fila.splice(m.i, 1);
     else if (m.t === 'regras' && p.host) { for (const k in REGRAS) if (k in m.regras) s.regras[k] = m.regras[k]; salvar({ regras: { ...s.regras } }); }
     else if (m.t === 'voto' && s.votacao && !s.votacao.fim) { if (m.em === pid || !s.votacao.quem.includes(m.em)) return; s.votacao.votos[pid] = m.em; this.contarVotos(); }
@@ -197,6 +199,15 @@ class Sala extends EventTarget {
     s.cast = Object.fromEntries(this.cena.chars.map((c) => [c.name, antes[c.name] || []]));
     this.sync(); // começa vazio: cada um escolhe o seu
   }
+  /** Só quando o dono clica. Distribuir completa os papéis vazios sem mexer no que já escolheram; aleatório sorteia tudo de novo. */
+  distribuir(aleatorio) {
+    const s = this.estado, on = s.players.filter((p) => p.on); if (s.fase !== 'papeis' || !this.cena || !on.length) return;
+    const chars = [...this.cena.chars], ps = on.map((p) => ({ id: p.id, n: 0 }));
+    if (aleatorio) { for (const l of [chars, ps]) for (let i = l.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [l[i], l[j]] = [l[j], l[i]]; } for (const c of chars) s.cast[c.name] = []; }
+    else { chars.sort((a, b) => b.falas - a.falas); for (const c of chars) { const p = ps.find((x) => x.id === s.cast[c.name][0]); if (p) p.n += c.falas; else s.cast[c.name] = []; } }
+    for (const c of chars) if (!s.cast[c.name].length) { const p = ps.reduce((a, b) => b.n < a.n ? b : a); s.cast[c.name] = [p.id]; p.n += c.falas; }
+    this.sync();
+  }
   irGravar() {
     const s = this.estado; s.fase = 'gravar'; s.refeito = null; s.rodada++; this.takes.clear();
     for (const p of s.players) Object.assign(p, { pronto: false, feitas: 0, total: this.linhasDe(p.id).length });
@@ -216,7 +227,8 @@ class Sala extends EventTarget {
   seguirPapagaio(quantas = ajustes.falasPapagaio) { const g = this.estado.pg; this.takes.clear(); if (g.r + 1 >= g.falas.length) g.etapa = 'fim'; else { g.r++; g.etapa = 'ouvir'; g.notas = {}; } this.sync(); }
   voltarSala() { this.estado.players.filter((p) => !p.on).forEach((p) => this.tirar(p.id)); this.estado.fase = 'sala'; this.takes.clear(); this.sync(); }
   play(versao) { const m = { t: 'play', versao }; this.transmitir(m); this.avisar('play', m); }
-  async mandarMod(c, key) {
+  async mandarMod(c, key) { if (c.mandando === key) return; c.mandando = key; try { await this.mandarAgora(c, key); } finally { c.mandando = null; } }
+  async mandarAgora(c, key) {
     // Se o dono ainda está baixando, espera ele terminar pra repassar.
     let blob; while (!(blob = await packs.file(key))) { if (!c.open || key !== this.estado?.pack?.key) return; await new Promise((r) => setTimeout(r, 1000)); }
     const meta = await packs.get(key); if (key !== this.estado?.pack?.key) return;
@@ -237,13 +249,14 @@ class Sala extends EventTarget {
     } else if (m.t === 'take') this.takes.set(m.pid + ':' + m.i, m);
     else if (m.t === 'foto') { if (fotoValida(m.foto)) fotos.set(m.pid, m.foto); else fotos.delete(m.pid); this.avisar('mudou'); }
     else if (m.t === 'play') this.avisar('play', m);
+    else if (m.t === 'edicao') this.avisar('edicao', m);
     else if (m.t === 'aviso') this.avisar('aviso', txt(m.texto));
     else if (m.t === 'tchau') { this.fechar(true); this.avisar('fim', 'O anfitrião encerrou sua conexão'); }
-    else if (m.t === 'mod-ini') this.chegando = { ...m, partes: [], n0: 0 };
+    else if (m.t === 'mod-ini') { if (m.key === this.estado.pack?.key && !this.cena) this.chegando = { ...m, partes: [], n0: 0 }; }
     else if (m.t === 'mod' && this.chegando?.key === m.key) {
       const g = this.chegando; g.partes[m.i] = m.data; g.n0++;
       if (g.n0 % 8 === 0) this.prog(g.n0 / g.n);
-      if (g.n0 === g.n) { this.chegando = null; importar(new Blob(g.partes), g.meta).then(() => g.key === this.estado.pack?.key && this.carregar(), (e) => this.prog(0, e.message)); }
+      if (g.n0 === g.n) { this.chegando = null; importar(new Blob(g.partes), g.meta).then(() => { downloads.lista.find((x) => x.key === g.key)?.cancelar(); if (!this.cena && g.key === this.estado?.pack?.key) this.carregar(); }, (e) => this.prog(0, e.message)); }
     }
   }
 
@@ -256,38 +269,55 @@ class Sala extends EventTarget {
   get versoes() { return Math.max(1, ...Object.values(this.estado.cast).map((l) => l.length)); }
   ator(char, versao) { const l = this.estado.cast[char] || []; return l.length ? l[versao % l.length] : null; }
   take(linha, versao) { const a = this.ator(linha.char, versao); return a && this.takes.get(a + ':' + linha.i) || null; }
-  mudou() { if (this.estado.pack && this.chave() !== this.carregando) this.carregar(); this.avisar('mudou'); this.adiantar(); }
-  // Enquanto a turma grava, as próximas da fila já vão baixando, uma por vez.
-  async adiantar() {
-    if (this.adiantando || !this.cena) return; this.adiantando = true; this.falhou ||= new Set();
+  mudou() { if (this.estado.pack && this.chave() !== this.carregando) this.carregar(); this.redesenhar(); this.adiantar(); }
+  // Redesenhar no meio de um clique faz o botão sumir debaixo do mouse: espera soltar (no máximo um instante).
+  redesenhar() { if (!apertado) return this.avisar('mudou'); if (this.espera) return; const ir = () => { clearTimeout(this.espera); this.espera = null; removeEventListener('pointerup', solto); if (this.ativa) this.avisar('mudou'); }, solto = () => setTimeout(ir, 0); this.espera = setTimeout(ir, 700); addEventListener('pointerup', solto); }
+  // ---------- download travado ----------
+  /** Larga os servidores de agora e tenta outros, sem perder o que já baixou. */
+  trocarServidor() { const key = this.estado?.pack?.key, d = downloads.lista.find((x) => x.key === key); if (d) d.trocar(); else if (!this.cena) { this.chegando = null; this.carregar(); } }
+  /** Pede a cena direto pro dono da sala. O download normal continua: vale o que chegar primeiro. */
+  pegarDoDono() { if (this.host?.open && !this.cena) this.host.send({ t: 'quero-mod', key: this.estado.pack.key }); }
+  mandarPara(pid) { const c = this.conns.get(pid), key = this.estado?.pack?.key; if (c?.open && key) this.mandarMod(c, key); }
+  vigiar(chave) {
+    let v = -1, desde = Date.now(), pediu = false; const fila = setInterval(() => {
+      if (!this.ativa || this.chave() !== chave || this.cena) return clearInterval(fila);
+      const key = this.estado.pack.key, d = downloads.lista.find((x) => x.key === key), agora = this.chegando ? this.chegando.n0 : d?.v || 0; if (agora - v > (this.chegando ? 0 : .01)) { v = agora; desde = Date.now(); return; }
+      if (Date.now() - desde < 12000) return; desde = Date.now(); d?.trocar();
+      if (!pediu && this.modo === 'convidado' && this.estado.players.find((p) => p.host)?.prog >= 1) { pediu = true; this.pegarDoDono(); }
+    }, 1500);
+  }
+  // As próximas da fila vão baixando desde já, duas por vez, sem esperar a cena atual.
+  adiantar() { this.puxando ||= new Set(); this.falhou ||= new Set(); for (let i = this.puxadores || 0; i < 2; i++) this.puxar(); }
+  async puxar() {
+    this.puxadores = (this.puxadores || 0) + 1;
     try {
-      for (let k; this.ativa && (k = this.estado.fila.slice(0, 3).find((x) => x.gb && !this.falhou.has(x.key) && !this.eu?.tem?.includes(x.key)));) {
-        try { let ult = 0; if (!await packs.get(k.key)) await baixarMod(k.gb.mod, k.gb.file, (v) => { if (this.ativa && v - ult > .08) { ult = v; this.agir({ t: 'prog-fila', key: k.key, v }); } }); if (this.ativa) this.agir({ t: 'tenho', key: k.key }); } catch { this.falhou.add(k.key); }
-        if (this.modo === 'convidado') await new Promise((r) => setTimeout(r, 800));
+      for (let k; this.ativa && (k = this.estado.fila.slice(0, 3).find((x) => x.gb && !this.falhou.has(x.key) && !this.puxando.has(x.key) && !this.eu?.tem?.includes(x.key)));) {
+        this.puxando.add(k.key); try { let ult = 0; if (!await packs.get(k.key)) await baixarMod(k.gb.mod, k.gb.file, (v) => { if (this.ativa && v - ult > .04) { ult = v; this.agir({ t: 'prog-fila', key: k.key, v }); } }); if (this.ativa) this.agir({ t: 'tenho', key: k.key }); } catch { this.falhou.add(k.key); }
+        if (this.modo === 'convidado') await new Promise((r) => setTimeout(r, 800)); this.puxando.delete(k.key);
       }
-    } finally { this.adiantando = false; }
+    } finally { this.puxadores--; }
   }
   async carregar() {
     const chave = this.carregando = this.chave(), { key, sceneId, gb } = this.estado.pack;
     this.cena?.liberar(); this.cena = null;
-    const valido = () => this.ativa && this.chave() === chave;
+    const valido = () => this.ativa && this.chave() === chave; this.vigiar(chave);
     try {
       if (!await packs.get(key)) {
         if (!gb) { this.prog(.01); this.host?.send({ t: 'quero-mod', key }); return; }
         let ult = 0;
         try { await baixarMod(gb.mod, gb.file, (v) => { if (valido() && v - ult > .03) { ult = v; this.prog(Math.max(.01, v * .97)); } }); }
-        catch (e) { if (this.modo !== 'convidado') throw e; if (valido()) this.host?.send({ t: 'quero-mod', key }); return; }
+        catch (e) { if (e.name === 'AbortError' && this.modo === 'convidado') return; if (this.modo !== 'convidado') throw e; if (valido()) this.host?.send({ t: 'quero-mod', key }); return; }
       }
       if (!valido()) return;
       const cena = await carregarCena(key, sceneId);
-      if (!valido()) { cena.liberar(); return; }
+      if (!valido() || this.cena) { cena.liberar(); return; }
       this.cena = cena; this.prog(1); this.avisar('mudou'); this.adiantar();
     } catch (e) { console.error(e); if (valido()) this.prog(0, e.message); }
   }
   novoPerfil() { if (this.ativa) { this.agir({ t: 'perfil', perfil: perfil() }); this.agir({ t: 'foto', foto: ajustes.foto }); } }
   link() { return location.origin + location.pathname + '#sala=' + this.codigo; }
   fechar(quieto) {
-    if (this.modo === 'host') this.transmitir?.({ t: 'tchau' });
+    if (this.modo === 'host') this.transmitir?.({ t: 'tchau' }); else if (this.host?.open) this.host.send({ t: 'sai' });
     this.ativa = false; this.carregando = null; this.chegando = null; this.cena?.liberar(); this.cena = null; this.takes.clear();
     const p = this.p; this.p = null; this.host = null; if (p) setTimeout(() => p.destroy(), 300);
     this.conns.clear(); this.estado = null; if (!quieto) this.avisar('fim');

@@ -49,27 +49,39 @@ const ordem = () => [...ESPELHOS].sort((a, b) => (nota[b] ?? 300) - (nota[a] ?? 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Lê [v.pos, v.fim) de um espelho. `v` pode encolher no meio do caminho, quando outro assume o final. */
-async function trecho(k, nome, v, chegou, signal, melhor) {
-  const ctl = new AbortController(), parar = () => ctl.abort(); signal?.addEventListener('abort', parar); let timer = setTimeout(parar, 8000);
-  const t0 = performance.now(), de = v.pos;
+async function trecho(k, nome, v, chegou, signal, cansou) {
+  const ctl = new AbortController(), parar = () => ctl.abort(); v.largar = parar; signal?.addEventListener('abort', parar); let timer = setTimeout(parar, 8000);
+  const t0 = performance.now(), de = v.pos; let jt = t0, jb = 0;
   try {
     const r = await fetch(`https://filecache${k}.gamebanana.com/mods/${nome}`, { headers: { Range: `bytes=${v.pos}-${v.fim - 1}` }, signal: ctl.signal });
     if (r.status !== 206) throw new Error('HTTP ' + r.status);
     for (const rd = r.body.getReader(); v.pos < v.fim;) {
       const { done, value } = await rd.read(); if (done) break;
-      clearTimeout(timer); timer = setTimeout(parar, 8000);
+      clearTimeout(timer); timer = setTimeout(parar, 5000);
       const b = value.subarray(0, v.fim - v.pos); v.partes.push(b); v.pos += b.length; chegou(b.length);
-      const s = (performance.now() - t0) / 1000; v.vel = (v.pos - de) / 1000 / s;
-      if (s > 3 && v.vel < melhor() / 6) throw new Error('lento');
+      // Mede só os últimos 2 segundos: quem era rápido e travou também é trocado.
+      const agora = performance.now(), s = (agora - jt) / 1000; jb += b.length;
+      if (s >= 2) { v.vel = jb / 1000 / s; v.medido = true; jt = agora; jb = 0; if (cansou(v)) throw new Error('lento'); } else if (!v.medido) v.vel = jb / 1000 / Math.max(.3, s);
     }
     if (v.pos < v.fim) throw new Error('cortado');
   } finally { clearTimeout(timer); signal?.removeEventListener('abort', parar); ctl.abort(); if (!signal?.aborted) anotar(k, (v.pos - de) / Math.max(1, performance.now() - t0)); }
 }
-export async function baixar(file, onProgress = () => {}, signal) {
+/** `controle.trocar()` larga os servidores de agora sem perder o que já chegou. */
+export async function baixar(file, onProgress = () => {}, signal, controle = {}) {
   const nome = encodeURIComponent(file.name), total = file.size; if (!total) throw new Error('Arquivo vazio');
   const bloco = Math.max(1 << 20, Math.ceil(total / 200)), fila = [], voando = new Set(), prontos = [], livres = ordem(); let got = 0, falhas = 0;
   for (let a = 0; a < total; a += bloco) fila.push([a, Math.min(total, a + bloco)]);
-  const chegou = (n) => { got += n; falhas = 0; onProgress(got / total); }, melhor = () => Math.max(0, ...[...voando].map((v) => v.vel || 0));
+  const chegou = (n) => { got += n; falhas = 0; onProgress(got / total); }, soma = () => [...voando].reduce((s, v) => s + (v.vel || 0), 0), visto = new Map(); let ultima = performance.now(), teto = 0, semGanho = 0;
+  // Trocar de servidor: um muito pior que os outros sai na hora. Se o conjunto todo está devagar, o pior dá a vez
+  // pra um que ainda não foi testado, até parar de compensar (aí o limite é a internet da pessoa).
+  const cansou = (v) => {
+    visto.set(v.k, v.vel); const outros = [...voando].filter((x) => x !== v && x.medido), topo = Math.max(0, ...outros.map((x) => x.vel)), agora = performance.now(); if (v.fim - v.pos < 1.5e5) return false;
+    if (v.vel < topo / 4) return true;
+    if (semGanho >= 12 || agora - ultima < 800 || !livres.some((k) => !visto.has(k)) || (total - got) / 1000 / Math.max(1, soma()) < 10 || outros.some((x) => x.vel < v.vel)) return false;
+    const s = soma(); if (s > teto * 1.15) { teto = s; semGanho = 0; } else semGanho++; ultima = agora; return true;
+  };
+  const proximo = () => { const novo = semGanho < 12 ? livres.findIndex((k) => !visto.has(k)) : -1; let i = novo; if (i < 0) i = livres.reduce((m, k, n) => (visto.get(k) ?? 0) > (visto.get(livres[m]) ?? 0) ? n : m, 0); return livres.splice(i, 1)[0]; };
+  controle.trocar = () => { semGanho = 0; teto = 0; falhas = 0; const usando = new Set([...voando].map((v) => v.k)); for (const k of [...visto.keys()]) if (!usando.has(k)) visto.delete(k); for (const v of voando) { visto.set(v.k, 0); v.medido = true; v.largar?.(); } };
   const trabalhar = async () => {
     let k = livres.shift();
     while (got < total) {
@@ -81,9 +93,9 @@ export async function baixar(file, onProgress = () => {}, signal) {
         if (!a || a.fim - a.pos < 2e5) { await pausa(120); continue; }
         const meio = a.pos + (a.fim - a.pos >> 1); t = [meio, a.fim]; a.fim = meio;
       }
-      const v = { ini: t[0], pos: t[0], fim: t[1], partes: [], vel: 0 }; voando.add(v);
-      try { await trecho(k, nome, v, chegou, signal, melhor); }
-      catch { falhas++; if (v.pos < v.fim) fila.unshift([v.pos, v.fim]); livres.push(k); k = livres.shift(); if (!signal?.aborted) await pausa(Math.min(2000, falhas * 60)); }
+      const v = { k, ini: t[0], pos: t[0], fim: t[1], partes: [], vel: 0 }; voando.add(v);
+      try { await trecho(k, nome, v, chegou, signal, cansou); }
+      catch { falhas++; if (!v.medido) visto.set(k, 0); if (v.pos < v.fim) fila.unshift([v.pos, v.fim]); livres.push(k); k = proximo(); if (!signal?.aborted) await pausa(Math.min(2000, falhas * 60)); }
       finally { voando.delete(v); if (v.partes.length) prontos.push([v.ini, new Blob(v.partes)]); } // Blob pode ir pro disco: arquivo grande não enche a memória
     }
   };

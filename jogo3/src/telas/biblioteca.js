@@ -1,21 +1,26 @@
 import { h, btn, aoChegar, icon, toast, modal, put, fmtSize, plural, saveFile, perguntar, trazer } from '../ui.js';
 import { CATEGORIAS, ORDENS, IDIOMAS, listar, arquivos, sortear } from '../gamebanana.js';
 import { baixarMod, importarArquivo, espiar } from '../mods.js';
+import { vozesDe, vozesSabidas, anotarVozes } from '../vozes.js';
 import { packs } from '../banco.js';
 import { acordar } from '../audio.js';
 import { sala } from '../sala.js';
 import { ir } from '../rotas.js';
 import { comNome, criarSala } from './inicio.js';
 
-const est = { aba: 'gb', cat: CATEGORIAS[0], busca: '', idioma: '', ordem: ORDENS[0][0] };
+const est = { aba: 'gb', cat: CATEGORIAS[0], busca: '', idioma: '', ordem: ORDENS[0][0], pessoas: null };
+// Quantas pessoas a cena pede. Com 4 ou mais na sala, liga sozinho em "4 ou mais", até alguém mexer.
+const PESSOAS = [['', 'Qualquer nº de pessoas'], ['1', '1 pessoa'], ['2', '2 pessoas'], ['3', '3 pessoas'], ['4', '4 pessoas'], ['5', '5 pessoas'], ['2+', '2 ou mais'], ['3+', '3 ou mais'], ['4+', '4 ou mais'], ['5+', '5 ou mais'], ['6+', '6 ou mais'], ['8+', '8 ou mais']];
+const filtroPessoas = () => est.pessoas ?? (sala.ativa && sala.estado.players.filter((p) => p.on).length >= 4 ? '4+' : ''), serve = (f, v) => f.endsWith('+') ? v >= +f.slice(0, -1) : v === +f;
 const GRANDE = 2.5e8;
 const num = (n) => n > 999 ? (n / 1000).toFixed(n > 9999 ? 0 : 1).replace('.', ',') + ' mil' : String(n);
 
 // Com sala aberta, o catálogo abre por cima da tela atual: ninguém perde o que está gravando.
-let aberta = null;
-export function abrirCatalogo() {
-  if (aberta) return;
-  const d = aberta = h('dialog.catalogo'); d.append(btn('Voltar pra sala', { ic: 'arrow-left', kind: 'preto fecha', onclick: () => d.close() }), biblioteca());
+let aberta = null, jaVale = false;
+/** `ja`: a cena clicada vira a atual. Sem isso, ela entra como a próxima. */
+export function abrirCatalogo({ ja } = {}) {
+  if (aberta) return; jaVale = !!ja;
+  const d = aberta = h('dialog.catalogo'); d.append(jaVale && sala.estado?.pack ? h('p.trocando', sala.anfitriao ? 'Clique na cena que vai entrar no lugar de agora' : 'Escolha a cena que você quer no lugar. O dono da sala precisa aceitar', `: ${sala.estado.pack.title}`) : '', btn('Voltar pra sala', { ic: 'arrow-left', kind: 'preto fecha', onclick: () => d.close() }), biblioteca());
   d.addEventListener('close', () => { d.remove(); aberta = null; }); document.body.append(d); d.showModal(); trazer();
 }
 export const fecharCatalogo = () => aberta?.close();
@@ -27,17 +32,17 @@ const vozes = (c) => `${plural(c.papeis, 'voz', 'vozes')}, ${plural(c.falas, 'fa
 const avisoGrande = (t) => perguntar('Essa cena é das grandes', `São ${fmtSize(t)}. Vai demorar mais, e quem estiver na sala também precisa baixar e ter esse espaço livre no PC. Dá pra ir fazendo outra coisa enquanto baixa.`, 'Baixar mesmo assim', 'Escolher outra');
 // Lista de cenas de um mod. Funciona até antes de baixar: a sala baixa pra todo mundo ao mesmo tempo.
 function cenas(meta, ao) {
-  let escolhida = meta.scenes[0]; const s = sala.estado, livre = s && !['gravar', 'papagaio'].includes(s.fase), elenco = h('div.vozes'), direto = sala.anfitriao || s?.regras.filaLivre;
+  let escolhida = meta.scenes[0]; const s = sala.estado, livre = s && (jaVale || !['gravar', 'papagaio'].includes(s.fase)), elenco = h('div.vozes'), direto = sala.anfitriao || s?.regras.filaLivre;
   const usar = (fn) => async () => { if (meta.previa && meta.size > GRANDE && !await avisoGrande(meta.size)) return; ao(); await fn(); };
   const contar = () => put(elenco, escolhida.elenco?.length ? escolhida.elenco.map(([n, q]) => h('span', h('b', n), ' ', plural(q, 'fala', 'falas'))) : null); contar();
   const lista = h('div.cenas', meta.scenes.map((c, i) => h('label', h('input', { type: 'radio', name: 'cena', checked: !i, onchange: () => { escolhida = c; contar(); } }), c.thumb || meta.scenes.length === 1 && meta.thumb ? h('img', { src: c.thumb || meta.thumb, alt: '', loading: 'lazy' }) : h('span.sem-capa', c.tipo === 'falas' ? 'só voz' : 'vídeo'), h('span', h('b', c.title), h('small', vozes(c))))));
-  const pedir = usar(() => { sala.agir({ t: 'pedir', pack: sala.itemDe(meta, escolhida) }); toast(direto ? 'Entrou na fila' : 'Pedido enviado pro dono da sala'); });
+  const trocar = jaVale && !!s?.pack && !sala.anfitriao, pedir = usar(() => { sala.agir({ t: 'pedir', pack: sala.itemDe(meta, escolhida), troca: trocar }); toast(trocar ? 'Pedido de troca enviado pro dono da sala' : direto ? 'Entrou na fila' : 'Pedido enviado pro dono da sala'); });
   return h('div', lista, elenco, h('div.acoes', sala.ativa
     ? [sala.anfitriao && livre && btn('Dublar essa agora', { ic: 'play', kind: 'prim', onclick: usar(() => { sala.escolherCena(meta, escolhida); fecharCatalogo(); }) }),
-      sala.anfitriao || meta.gb ? btn(direto ? 'Pôr na fila' : 'Pedir essa cena', { ic: 'plus', kind: sala.anfitriao && livre ? '' : 'prim', onclick: pedir }) : h('p.nota', 'Só dá pra pedir cena do GameBanana.')]
+      sala.anfitriao || meta.gb ? btn(trocar ? 'Pedir pra trocar' : direto ? 'Pôr na fila' : 'Pedir essa cena', { ic: 'plus', kind: sala.anfitriao && livre ? '' : 'prim', onclick: pedir }) : h('p.nota', 'Só dá pra pedir cena do GameBanana.')]
     : [btn('Dublar em grupo', { ic: 'play', kind: 'prim', onclick: usar(() => comNome(async () => { await criarSala(); if (sala.ativa && sala.codigo) sala.escolherCena(meta, escolhida); })) }),
       btn('Dublar sozinho', { onclick: usar(() => comNome(async () => { await acordar(); sala.solo(); sala.escolherCena(meta, escolhida); ir('sala'); })) })],
-    meta.previa && btn('Só baixar', { ic: 'download', kind: 'ghost', onclick: usar(() => { baixarMod(meta.gb.mod, meta.gb.file, () => {}, { avulso: true }).catch((e) => e.name !== 'AbortError' && toast(e.message, 'erro')); toast('Baixando. Pode continuar usando o site.'); }) })));
+    meta.previa && (!sala.ativa || sala.anfitriao) && btn('Só baixar', { ic: 'download', kind: 'ghost', onclick: usar(() => { baixarMod(meta.gb.mod, meta.gb.file, () => {}, { avulso: true }).catch((e) => e.name !== 'AbortError' && toast(e.message, 'erro')); toast('Baixando. Pode continuar usando o site.'); }) })));
 }
 export function abrirMeu(m, mudou = () => {}) {
   const d = modal(m.title, h('div.detalhe', cenas(m, () => d.close()),
@@ -61,6 +66,7 @@ export function biblioteca() {
     put(abas, [['gb', 'GameBanana'], ['meus', 'Baixadas']].map(([k, n]) => h('button', { role: 'tab', 'aria-selected': String(est.aba === k), onclick: () => { est.aba = k; tudo(); } }, n)));
     filtros.hidden = est.aba !== 'gb';
     put(filtros, h('div.chips', CATEGORIAS.map((c) => h('button', { 'aria-pressed': String(!est.busca && !est.idioma && est.cat === c), onclick: () => { est.cat = c; est.idioma = est.busca = busca.value = ''; tudo(); } }, c.nome))),
+      h('select', { class: filtroPessoas() ? 'ligado' : '', 'aria-label': 'Quantas pessoas na dublagem', onchange: (e) => { est.pessoas = e.target.value; tudo(); } }, PESSOAS.map(([v, n]) => h('option', { value: v, selected: v === filtroPessoas() }, n))),
       h('select', { 'aria-label': 'Idioma', onchange: (e) => { est.idioma = e.target.value; tudo(); } }, IDIOMAS.map(([v, n]) => h('option', { value: v, selected: v === est.idioma }, n))),
       !est.busca && !est.idioma && h('select', { 'aria-label': 'Ordenar', onchange: (e) => { est.ordem = e.target.value; tudo(); } }, ORDENS.map(([v, n]) => h('option', { value: v, selected: v === est.ordem }, n))));
     pagina = 1; put(grade); put(pe);
@@ -68,6 +74,7 @@ export function biblioteca() {
   }
   async function mais() {
     const minha = ++vez, ossos = Array.from({ length: 8 }, () => h('div.carta.osso')); grade.append(...ossos); put(pe);
+    if (filtroPessoas()) return maisComVozes(minha, ossos);
     try {
       const [{ mods, fim }, tenho] = await Promise.all([listar({ categoria: est.cat.id, busca: [est.busca, est.idioma].filter(Boolean).join(' '), ordem: est.ordem, pagina }), packs.list()]);
       if (minha !== vez) return;
@@ -78,14 +85,54 @@ export function biblioteca() {
     } catch (e) { if (minha === vez) put(pe, h('p', 'O GameBanana não respondeu.'), btn('Tentar de novo', { ic: 'rotate-ccw', onclick: mais })); }
     finally { ossos.forEach((o) => o.remove()); }
   }
-  const carta = (m, tem) => h('button.carta', { onclick: () => abrirMod(m) },
-    h('div.capa', { class: m.adult ? 'aviso' : '' }, m.thumb && h('img', { src: m.thumb, alt: '', loading: 'lazy' }), m.adult && h('em', 'Conteúdo sensível'), tem && h('b.tem', 'Já tem')),
+  // Filtro de vozes: passa página por página, espiando o que ainda não se sabe, até juntar uma leva.
+  async function maisComVozes(minha, ossos) {
+    const f = filtroPessoas(), nome = PESSOAS.find(([v]) => v === f)[1]; let achou = 0, vistos = 0, fim = false; const conta = h('p.nota'), dizer = () => { conta.textContent = `Procurando cenas pra ${nome}. Vi ${vistos}, ${achou === 1 ? 'serve 1' : `servem ${achou}`}.`; };
+    try {
+      const ids = new Set((await packs.list()).map((p) => p.gb?.mod.id));
+      for (let n = 0; n < 6 && achou < 12 && !fim; n++) {
+        const r = await listar({ categoria: est.cat.id, busca: [est.busca, est.idioma].filter(Boolean).join(' '), ordem: est.ordem, pagina }); if (minha !== vez) return; pagina++; fim = r.fim; const l = [...r.mods]; dizer(); put(pe, conta);
+        await Promise.all(Array.from({ length: 4 }, async () => { for (let m; minha === vez && (m = l.shift());) { const v = await vozesDe(m); if (minha !== vez) return; vistos++; if (v && serve(f, v)) { achou++; ossos.shift()?.remove(); grade.insertBefore(carta(m, ids.has(m.id), v), ossos[0] || null); } dizer(); } })); if (minha !== vez) return;
+      }
+      if (fim) put(pe, h('p', grade.querySelector('.carta:not(.osso)') ? 'Essas são todas.' : `Nenhuma pra ${nome} por aqui.`), !grade.querySelector('.carta:not(.osso)') && btn('Ver todas', { onclick: () => { est.pessoas = ''; tudo(); } }));
+      else put(pe, aoChegar(btn('Procurar mais', { ic: 'plus', onclick: mais }), mais));
+    } catch { if (minha === vez) put(pe, h('p', 'O GameBanana não respondeu.'), btn('Tentar de novo', { ic: 'rotate-ccw', onclick: mais })); }
+    finally { ossos.forEach((o) => o.remove()); }
+  }
+  // Na sala, um clique já resolve: a cena vira a próxima e começa a baixar pra todo mundo.
+  async function pegar(m, el) {
+    if (el.classList.contains('pegando')) return; el.classList.add('pegando');
+    try {
+      const fs = await arquivos(m.id); if (fs.length !== 1) return await abrirMod(m);
+      const meta = (await packs.get('gb:' + fs[0].id)) || await espiar(m, fs[0]).catch(() => null); if (!meta || meta.scenes.length !== 1) return await abrirMod(m);
+      if (meta.previa && meta.size > GRANDE && !await avisoGrande(meta.size)) return; if (!sala.ativa) return;
+      const s = sala.estado, A = sala.anfitriao, c = meta.scenes[0];
+      const gravando = ['gravar', 'papagaio'].includes(s.fase);
+      if (A && (jaVale || (!s.pack && !gravando))) { if (gravando && !await perguntar('Trocar de cena agora?', 'O que a galera já gravou nesta cena se perde.', 'Trocar agora')) return; if (!sala.ativa) return; sala.escolherCena(meta, c); return fecharCatalogo(); }
+      const item = sala.itemDe(meta, c); const troca = !A && jaVale && !!s.pack; if (!troca && s.fila.some((k) => k.key === item.key && k.sceneId === item.sceneId)) return toast('Essa já está na fila');
+      if (!troca && s.fila.length >= 12) return toast('A fila está cheia'); sala.agir({ t: 'pedir', pack: item, frente: true, troca }); if (troca) { toast('Pedido de troca enviado pro dono da sala'); return fecharCatalogo(); }
+      A ? toast('Próxima: ' + c.title, '', ['Desfazer', () => { const i = sala.estado?.fila.findIndex((k) => k.key === item.key && k.sceneId === item.sceneId); if (i >= 0) sala.agir({ t: 'tirar-fila', i }); }]) : toast(s.regras.filaLivre ? 'Entrou na fila' : 'Pedido enviado pro dono da sala');
+    } catch { toast('O GameBanana não respondeu. Tente de novo.', 'erro'); } finally { el.classList.remove('pegando'); }
+  }
+  function carta(m, tem, v) {
+    const n = h('b.vz', { hidden: true }), por = (x) => { if (x) { n.hidden = false; n.textContent = plural(x, 'voz', 'vozes'); } }; v ? por(v) : vozesSabidas(m.id).then(por);
+    const b = cartaDe(m, tem, n); return sala.ativa ? h('div.carta-caixa', b, btn('Detalhes', { kind: 'mini', onclick: () => abrirMod(m) })) : b;
+  }
+  const cartaDe = (m, tem, n) => h('button.carta', { title: sala.ativa ? 'Clique pra pôr como próxima' : '', onclick: (e) => sala.ativa ? pegar(m, e.currentTarget) : abrirMod(m) },
+    h('div.capa', { class: m.adult ? 'aviso' : '' }, m.thumb && h('img', { src: m.thumb, alt: '', loading: 'lazy' }), m.adult && h('em', 'Conteúdo sensível'), tem && h('b.tem', 'Já tem'), n),
     h('div.frente', h('strong', m.title), h('span', m.author, h('i', num(m.views), ' views'))));
   async function meus() {
     const minha = ++vez, l = await packs.list(); if (minha !== vez) return;
     put(grade, l.map((m) => h('button.carta', { onclick: () => abrirMeu(m, tudo) }, h('div.capa', m.thumb && h('img', { src: m.thumb, alt: '' })), h('div.frente', h('strong', m.title), h('span', plural(m.scenes.length, 'cena', 'cenas'), h('i', fmtSize(m.size)))))));
     const uso = l.reduce((t, m) => t + m.size, 0);
-    put(pe, l.length ? [h('p', `${plural(l.length, 'cena guardada', 'cenas guardadas')} neste navegador, ocupando ${fmtSize(uso)}.`), btn('Liberar espaço', { onclick: async () => { if (sala.ativa) return toast('Saia da sala antes, a turma pode estar usando uma cena.'); if (await perguntar('Apagar todas as cenas?', `Apaga ${plural(l.length, 'cena', 'cenas')} e libera ${fmtSize(uso)}. Suas dublagens prontas continuam em Minhas dublagens. As do GameBanana dá pra baixar de novo; as que você criou ou importou somem de vez.`, 'Apagar todas')) { for (const m of l) await packs.remove(m.key); tudo(); } } })] : h('p', 'Nenhum mod baixado ainda. Escolha um na aba GameBanana ou arraste um .zip pra cá.'));
+    put(pe, l.length ? [h('p', `${plural(l.length, 'cena guardada', 'cenas guardadas')} neste navegador, ocupando ${fmtSize(uso)}.`), btn('Liberar espaço', { onclick: async (e) => {
+      // Na sala, só ficam a cena de agora e as da fila: o resto pode ir.
+      const b = e.currentTarget, usando = new Set(sala.ativa ? [sala.estado.pack?.key, ...sala.estado.fila.map((k) => k.key)] : []), vai = l.filter((m) => !usando.has(m.key)), tam = vai.reduce((t, m) => t + m.size, 0), resto = l.length - vai.length;
+      if (!vai.length) return modal('Nada pra apagar agora', h('p', 'As cenas guardadas aqui são as que a sala está usando. Saia da sala pra apagar elas também.'));
+      if (!await perguntar(resto ? 'Apagar as que não estão em uso?' : 'Apagar todas as cenas?', `Apaga ${plural(vai.length, 'cena', 'cenas')} e libera ${fmtSize(tam)}.${resto ? ` ${resto === 1 ? 'A que a sala está usando fica.' : `As ${resto} que a sala está usando ficam.`}` : ''} Suas dublagens prontas continuam em Minhas dublagens. As do GameBanana dá pra baixar de novo; as que você criou ou importou somem de vez.`, resto ? 'Apagar essas' : 'Apagar todas')) return;
+      b.disabled = true; let n = 0, livre = 0; for (const m of vai) { b.textContent = `Apagando ${n + 1} de ${vai.length}…`; try { await packs.remove(m.key); n++; livre += m.size; } catch { /* essa ficou: a conta mostra */ } }
+      tudo(); n === vai.length ? toast(`Pronto, ${fmtSize(livre)} livres`) : toast(`Apaguei ${n} de ${vai.length}. Feche as outras abas do Dublaí e tente de novo.`, 'erro');
+    } })] : h('p', 'Nenhum mod baixado ainda. Escolha um na aba GameBanana ou arraste um .zip pra cá.'));
   }
 
   async function surpresa(e) {
@@ -99,12 +146,12 @@ export function biblioteca() {
     try {
       const fs = await arquivos(m.id), tenho = await packs.list();
       if (!fs.length) return put(corpo, h('p.nota', 'Esse mod não tem arquivo que dê pra usar aqui.'));
-      if (fs.length === 1) { const ja = tenho.find((p) => p.key === 'gb:' + fs[0].id) || await espiar(m, fs[0]).catch(() => null); if (ja) return pronto(ja); }
+      if (fs.length === 1) { const ja = tenho.find((p) => p.key === 'gb:' + fs[0].id) || await espiar(m, fs[0]).catch(() => null); if (ja) { anotarVozes(m.id, ja); return pronto(ja); } }
       put(corpo, fs.map((f) => {
         const ja = tenho.find((p) => p.key === 'gb:' + f.id), txt = h('small', fmtSize(f.size) + (f.seguro ? '' : ', o GameBanana marcou este arquivo como suspeito')); let meta = ja;
-        const b = btn(ja ? 'Abrir' : 'Baixar', { ic: ja ? 'play' : 'download', kind: 'prim', onclick: async () => {
+        const pede = sala.ativa && !sala.anfitriao, b = btn(pede ? 'Pedir essa' : ja ? 'Abrir' : 'Baixar', { ic: ja ? 'play' : 'download', kind: 'prim', onclick: async () => {
           if (meta) return pronto(meta); if (f.size > GRANDE && !await avisoGrande(f.size)) return; b.disabled = true;
-          try { acordar(); const x = await baixarMod(m, f, (v) => { txt.textContent = v >= 1 ? 'Abrindo a cena…' : `Baixando ${Math.round(v * 100)}% de ${fmtSize(f.size)}. Pode fechar, continua sozinho.`; }, { avulso: true }); if (d.isConnected) pronto(x); }
+          try { acordar(); const x = await baixarMod(m, f, (v) => { txt.textContent = v >= 1 ? 'Abrindo a cena…' : `Baixando ${Math.round(v * 100)}% de ${fmtSize(f.size)}. Pode fechar, continua sozinho.`; }, { avulso: true }); if (pede && sala.ativa && x.scenes.length === 1) { sala.agir({ t: 'pedir', pack: sala.itemDe(x, x.scenes[0]) }); toast('Pedido enviado pro dono da sala'); d.close(); } else if (d.isConnected) pronto(x); }
           catch (e) { b.disabled = false; txt.textContent = fmtSize(f.size); if (e.name !== 'AbortError') toast(e.message + '. Dá pra baixar na página do mod e arrastar o arquivo aqui.', 'erro'); }
         } });
         b.disabled = !f.seguro && !ja; const l = h('div.arquivo', h('div', h('b', f.desc || f.name), txt), b);
