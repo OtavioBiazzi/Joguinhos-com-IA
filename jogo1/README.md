@@ -1,70 +1,49 @@
-# Echo Abyss - Playable Prototype
+# Echo Abyss
 
-This folder contains a playable prototype inspired by the game design document for Echo Abyss.
+Terror em primeira pessoa no navegador. Lá embaixo não existe luz: **só o som ilumina**. Cada estalo, grito, passo ou pedra desenha a caverna em anéis, e o centro dos anéis é de onde o som saiu.
 
-## Current Scope
+O abismo repete tudo o que você fala, do lugar onde você falou. Quem mora lá é cego e caça pelo ouvido.
 
-- Top-down real-time action loop
-- Hub (NEXMIND Clinic) with patient selection
-- 10 patient profiles with unique themes
-- Seeded dungeon generation across 4 layers
-- Special room types (memory, choice, merchant, challenge, corrupted, shortcut)
-- Memory fragments (active and passive build system)
-- Fragment synergy system
-- Relics with run modifiers
-- Morality choices affecting outcomes
-- Enemy archetypes (Echo, Guardian, Ego Shadow, Deleted Archive)
-- Sanity system with mental collapse pressure
-- Boss resolution via dialog choice (pacify vs extraction)
-- Permanent progression between runs (Echoes + upgrades)
-- Clinic Ressonance progression with NPC trust dialogues
-- Optional Arquivo Corrompido mode with layer mutators
-- Accessibility settings (speed, difficulty presets, colorblind palettes)
-- Per-patient ending classification based on moral axes
-- Story act progression in clinic hub (Act 1 -> 2 -> 3)
-- New Game+ run mode with meta progression
+## Rodar
 
-## Run It
+```
+python -m http.server 5600 --directory jogo1
+```
 
-Because this is plain HTML/CSS/JS, run with any static server.
+Abra `http://localhost:5600`. Precisa de internet (three.js e a fonte vêm de CDN) e de um navegador com WebGL. Use fone.
 
-Option 1 (VS Code Live Server extension):
-- Open this folder and click "Go Live"
+## Controles
 
-Option 2 (Python):
-- `python -m http.server 5500`
-- Open `http://localhost:5500`
+| Tecla | O que faz |
+| --- | --- |
+| WASD + mouse | andar e olhar |
+| Clique | estalar a língua (luz curta, pouco barulho) |
+| Segurar o clique ou Espaço | gritar (luz longa, todo mundo ouve) |
+| Botão direito ou Q | jogar um seixo |
+| C | agachar, quase mudo |
+| Shift | correr |
+| Esc / M | pausar / som |
 
-## Controls
+No celular aparecem botões na tela.
 
-- Move: WASD
-- Basic attack: Left mouse click
-- Dodge roll: Space
-- Active ability slot 1: Q
-- Active ability slot 2: E
-- Fragment choice overlay: keys 1, 2, 3
+## As cinco profundidades
 
-## New Systems In This Build
+Ache as vozes perdidas (anéis amarelos) e pule no poço.
 
-- Shareable seeds: enter a seed in the Hub before selecting a patient
-- The Archivist merchant room: buy/sacrifice for build shaping
-- Challenge rooms with multiple combat waves
-- Corrupted rooms with extra sanity pressure
-- Shortcut portals to skip layers with reward tradeoff
-- Narrative / Normal / Abyss difficulty scaling
-- Clinic NPC conversations (Lyra, Ordan, Mira)
-- Corrupted mutators per layer (Frenzy, Brittle, Static, Blackout)
-- New Game+ unlock tied to clinic resonance
+1. **A Boca**, 40 m: aprenda a enxergar gritando.
+2. **O Ouvinte**, 180 m: ele vai atrás do som. Do seu eco também.
+3. **As Falsas**, 420 m: voz com anel que treme não é gente.
+4. **O Coro**, 900 m: tudo junto.
+5. **O Fundo**, 1974 m: o que te segue é o seu próprio eco.
 
-## Project Layout
+## Código
 
-- `index.html`: shell and HUD/panel/overlay containers
-- `src/style.css`: visual theme and responsive UI
-- `src/content.js`: patients, fragments, relics, morality choices
-- `src/game.js`: game loop, combat, progression, hub flow
-- `docs/GDD.md`: compact game design
-- `docs/DEVLOG.md`: implementation log and next milestones
+- `src/mundo.js`: gera as cavernas e os corpos
+- `src/regras.js`: regras do jogo, sem tela (dá pra testar no Node)
+- `src/cena.js`: three.js e o shader dos anéis
+- `src/audio.js`: todo o som, sintetizado na hora
+- `src/main.js`: telas, controles e texto
 
-## Notes
+Teste: `node jogo1/test/regras.test.js`. O robô termina os cinco níveis.
 
-This is an MVP foundation. It is intentionally modular so new patients, enemies, rooms, events, and narrative systems can be expanded in future commits.
+A primeira versão (abril de 2026, 2D vista de cima) está no histórico do git, no commit `9830f0c`.
