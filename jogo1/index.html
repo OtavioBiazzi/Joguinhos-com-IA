@@ -1,18 +1,43 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Echo Abyss - Prototype</title>
-    <link rel="stylesheet" href="src/style.css" />
-  </head>
-  <body>
-    <div id="app">
-      <header class="hud" id="hud"></header>
-      <canvas id="game" width="1280" height="720" aria-label="Echo Abyss game canvas"></canvas>
-      <aside class="panel" id="panel"></aside>
-      <div class="overlay" id="overlay" aria-live="polite"></div>
-    </div>
-    <script type="module" src="src/game.js"></script>
-  </body>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Echo Abyss</title>
+<meta name="claude:search" content="Jogo de terror em primeira pessoa no navegador. Você desce num abismo escuro onde só o som ilumina: gritos, passos e pedras desenham a caverna em anéis gravados. O abismo repete o que você diz e criaturas cegas caçam pelo ouvido. Também: ecolocalização, furtividade, caverna, horror sonoro.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="tela" aria-label="A caverna"></canvas>
+<div id="escuro"></div>
+
+<main id="menu" class="cena" hidden>
+  <h1 aria-label="Echo Abyss"></h1>
+  <form id="desce" autocomplete="off">
+    <label for="nome">Diga um nome pro abismo</label>
+    <div class="linha"><input id="nome" maxlength="16" spellcheck="false" placeholder="seu nome"><button id="b-desce">Descer</button></div>
+    <button type="button" id="b-cont" hidden></button>
+    <p>Use fone. É um jogo de terror, com sustos e som alto.</p>
+  </form>
+</main>
+
+<section id="queda" class="cena" hidden><div id="metros"></div><h2></h2><p></p></section>
+<div id="hud" hidden><canvas id="onda"></canvas><div id="conta-vozes"></div><div id="seixos"></div></div>
+<p id="fala" aria-live="polite"></p>
+<p id="dica" role="status"></p>
+<section id="morte" class="cena" hidden><p></p><span></span></section>
+<section id="fim" class="cena" hidden><p></p></section>
+<section id="pausa" class="cena" hidden><h2>Prendeu a respiração</h2>
+  <dl><dt>WASD</dt><dd>andar</dd><dt>Shift</dt><dd>correr (faz barulho)</dd><dt>C</dt><dd>agachar (quase mudo)</dd><dt>Clique</dt><dd>estalar a língua</dd><dt>Segurar o clique</dt><dd>gritar</dd><dt>Botão direito ou Q</dt><dd>jogar um seixo</dd><dt>M</dt><dd>som</dd></dl>
+  <div class="acoes"><button id="p-volta">Voltar</button><button id="p-menu">Subir pro começo</button></div></section>
+<div id="toque" hidden><div id="t-anda"><i></i></div><div id="t-olha"></div><button id="t-voz">Voz</button><button id="t-seixo">Seixo</button><button id="t-agacha">Agachar</button><button id="t-pausa" aria-label="Pausar">II</button></div>
+<div id="carga"><p>Descendo o equipamento</p></div>
+<script src="src/mundo.js"></script>
+<script src="src/regras.js"></script>
+<script src="src/cena.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/main.js"></script>
+</body>
 </html>
