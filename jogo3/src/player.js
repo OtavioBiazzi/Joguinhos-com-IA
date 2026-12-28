@@ -33,6 +33,7 @@ export function onda({ ir, altura = 64, passou }) {
   c.addEventListener('pointermove', (e) => { const p = onde(e); if (arrasta) ir(p); if (passou) { mouse = p; passou(p); pintar(); } }); c.addEventListener('pointerleave', () => { if (passou) { mouse = null; passou(null); pintar(); } });
   c.onkeydown = (e) => { const d = { ArrowLeft: -.03, ArrowRight: .03 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); ir(Math.max(0, Math.min(1, pos + d))); } };
   c.dados = (buffer) => { ps = picos(buffer.getChannelData(0), N); max = Math.max(.02, ...ps); pintar(); };
+  c.desenho = (l) => { ps = l; max = Math.max(.02, ...l); pintar(); };
   c.cores = (f) => { corDe = f; pintar(); };
   c.pos = (p) => { if (Math.abs(p - pos) < .0008) return; pos = p; c.setAttribute('aria-valuenow', Math.round(p * 100)); pintar(); };
   pintar(); return c;

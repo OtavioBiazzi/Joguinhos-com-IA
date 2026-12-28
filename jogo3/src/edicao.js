@@ -141,7 +141,7 @@ export class Montagem {
     g.globalAlpha = 1; g.drawImage(this.ativo.canvas, 0, 0, 1280, 720); const src = this.tocando ? this.src() : achar(ed, t).src;
     if (ed.legenda || ed.nome) {
       const c = ed.clipes.findLast((x) => x.k !== 'fundo' && x.k !== 'musica' && !x.mudo && !ed.faixas[x.faixa]?.mudo && src >= x.t && src <= x.t + x.ate - x.de);
-      if (c) { const l = this.cena.lines[c.i], p = this.gente.get(c.faixa.slice(2)); this.ativo.tamanho = ajustes.tamanhoLegenda; if (ed.legenda) this.ativo.legendar(g, legendaDe(this.cena, l)); if (ed.nome && p) this.ativo.etiqueta(g, { nome: p.name, papel: l.char, im: this.caras.get(p.id) }); }
+      if (c) { const l = this.cena.lines[c.i], p = this.gente.get(c.faixa.slice(2)); this.ativo.tamanho = ajustes.tamanhoLegenda; if (ed.legenda) this.ativo.legendar(g, legendaDe(this.cena, l, ajustes.traduzirFinal)); if (ed.nome && p) this.ativo.etiqueta(g, { nome: p.name, papel: l.char, im: this.caras.get(p.id) }); }
     }
     const dur = duracao(ed), luz = Math.min(1, ed.abre ? t / ed.abre : 1, ed.fecha ? (dur - t) / ed.fecha : 1); if (luz < 1) { g.globalAlpha = 1 - Math.max(0, luz); g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 720); g.globalAlpha = 1; }
   }

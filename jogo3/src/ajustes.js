@@ -1,9 +1,9 @@
-export const VERSAO = '1.5', DATA = '27/12/2026'; // aparece no rodapé das configurações
+export const VERSAO = '1.6', DATA = '27/12/2026'; // aparece no rodapé das configurações
 // Regras que o dono da sala controla; as outras opções são de cada um.
 export const REGRAS = { abertura: false, votar: false, takes: 0, conversa: false, filaLivre: false };
 const PADRAO = {
   nome: '', bordao: '', color: '#ff4326', face: 0, foto: '', bocaFoto: true, bx: 50, by: 70, bs: .5, numeros: { cenas: 0, falas: 0, trofeus: 0 },
-  v: 2, regras: REGRAS, verNome: false, verLegenda: true, nomeNoVideo: false, traduzir: false, manter: null, vozes: {}, vozEm: 'papel', ouvirMic: false, micNome: '', tamanhoLegenda: 1, qualidade: 1, desempenho: 'auto', volume: 1, falasPapagaio: 5, ladoMin: false, turma: [], mic: '', fone: true, sincronia: 0, fundo: .6, vozGuia: false, legendaNoVideo: false,
+  v: 2, regras: REGRAS, verNome: false, verLegenda: true, nomeNoVideo: false, traduzir: false, traduzirFinal: false, manter: null, vozes: {}, vozEm: 'papel', ouvirMic: false, micNome: '', tamanhoLegenda: 1, qualidade: 1, desempenho: 'auto', volume: 1, falasPapagaio: 5, ladoMin: false, turma: [], mic: '', fone: true, sincronia: 0, fundo: .6, vozGuia: false, legendaNoVideo: false,
 };
 let salvo = {};
 try { salvo = JSON.parse(localStorage.getItem('dublai') || '{}'); } catch { /* começa do zero */ }

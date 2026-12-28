@@ -284,3 +284,12 @@ select:not([multiple]){appearance:none;-webkit-appearance:none;padding-right:44p
 .modal.fixa .modal-body{grid-auto-rows:max-content}
 /* passeando pelo site com a sala aberta */
 .volta-sala{position:fixed;left:20px;bottom:20px;z-index:60;box-shadow:0 8px 30px #000b}
+/* gravar: botões com largura fixa, pra nada andar quando o texto muda */
+.controles2 .segue{min-width:224px;justify-content:center}.gravar .rec:not(.moldura){width:270px}
+/* player da sala: o mesmo dentro da página e em tela cheia */
+.comando{display:grid;gap:12px;transition:opacity .2s}.comando.travado .teclas,.comando.travado .trilha{opacity:.35;pointer-events:none}.palanque .moldura{cursor:pointer}.sob .teclas{flex-wrap:nowrap}.sob>.tempo,.sob>.osd{margin:0}
+.palanque:fullscreen>.comando{bottom:24px}.palanque:fullscreen .trilha{background:#0c0c0e99}.palanque:fullscreen .placa{top:3vh}
+.mexeu{position:absolute;left:50%;top:18px;translate:-50% 0;padding:8px 15px;border-radius:9px;background:#0c0c0ee0;color:#fff;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;z-index:3}.mexeu.ve{opacity:1}
+/* falas de quem caiu */
+.orfa{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;background:#3a2a12;color:#ffe1a8;font-size:15px;line-height:1.25;text-align:left}.orfa p{margin:0;flex:1 1 130px}.orfa b{color:#fff}
+.comando .exporta{gap:6px 14px}.comando .exporta legend{display:none}.comando .sob{gap:10px 16px}

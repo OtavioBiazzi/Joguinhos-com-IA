@@ -47,7 +47,7 @@ class Sala extends EventTarget {
   avisar(tipo, detail) { this.dispatchEvent(new CustomEvent(tipo, { detail })); }
 
   iniciar(modo) {
-    this.fechar(true);
+    this.fechar(true); this.partida = (this.partida || 0) + 1;
     Object.assign(this, { ativa: true, modo, pid: meuPid(), takes: new Map(), conns: new Map(), cena: null, codigo: '' });
     this.estado = { fase: 'sala', pack: null, players: [], cast: {}, rodada: 0, fila: [], pedidos: [], modo: 'normal', roteiro: null, regras: { ...ajustes.regras }, votacao: null, versao: VERSAO }; this.avisouVersao = false;
     fotos.clear(); if (ajustes.foto) fotos.set(this.pid, ajustes.foto);
@@ -78,8 +78,8 @@ class Sala extends EventTarget {
   }
   /** `vezes`: quem recarregou a página insiste, porque a sala pode estar trocando de dono. */
   async entrar(cod, vezes = 1) {
-    cod = cod.trim().toUpperCase(); await pegarLugar(cod); this.iniciar('convidado'); this.codigo = cod;
-    try { await this.peer(); for (let i = 1; ; i++) { try { await this.ligar(); break; } catch (e) { if (i >= vezes || !this.ativa) throw e; await new Promise((r) => setTimeout(r, 2500)); } } sessionStorage.setItem('volta', cod); guardarLugar(cod, this.pid); } catch (e) { this.fechar(true); throw e; }
+    cod = cod.trim().toUpperCase(); await pegarLugar(cod); this.iniciar('convidado'); this.codigo = cod; const minha = this.partida; // começou outra sala no meio da tentativa: esta desiste quieta, sem derrubar a nova
+    try { await this.peer(); for (let i = 1; ; i++) { try { await this.ligar(); break; } catch (e) { if (i >= vezes || !this.ativa || minha !== this.partida) throw e; await new Promise((r) => setTimeout(r, 2500)); if (minha !== this.partida) throw e; } } sessionStorage.setItem('volta', cod); guardarLugar(cod, this.pid); } catch (e) { if (minha !== this.partida) return; this.fechar(true); throw e; }
   }
   // A sala muda de endereço a cada troca de dono. O código continua o mesmo.
   endereco(ger = this.estado?.ger) { return PREFIXO + this.codigo + (ger ? '-' + ger : ''); }
@@ -131,7 +131,7 @@ class Sala extends EventTarget {
     sessionStorage.setItem('volta', this.codigo); guardarLugar(this.codigo, this.pid); return this.seguir(pid, ger);
   }
   async seguir(pid, ger, saiu) {
-    const s = this.estado; this.trocando = true; this.host = null; s.ger = ger; if (saiu) s.players = s.players.filter((p) => !p.host); const novo = s.players.find((p) => p.id === pid);
+    const s = this.estado; this.trocando = true; this.host = null; s.ger = ger; if (saiu) this.largarDono(); const novo = s.players.find((p) => p.id === pid);
     for (const p of s.players) p.host = p.id === pid; this.avisar('mudou');
     for (let i = 0; i < 9 && this.ativa && s.ger === ger; i++) {
       await new Promise((r) => setTimeout(r, i ? 1800 : 900)); if (!this.ativa) return false;
@@ -140,14 +140,20 @@ class Sala extends EventTarget {
     if (this.ativa) { if (novo) novo.on = false; this.suceder(); } return false;
   }
   // O dono sumiu sem avisar: todos escolhem o mesmo herdeiro, o primeiro da lista que ainda estava na sala.
+  // Gravando ou assistindo, as falas do dono que saiu continuam na partida, e outra pessoa pode assumir.
+  largarDono() {
+    const s = this.estado, dono = s.players.find((p) => p.host); if (!dono) return;
+    if (['gravar', 'assistir'].includes(s.fase)) return Object.assign(dono, { host: false, on: false, caiu: Date.now() });
+    s.players = s.players.filter((p) => p !== dono); for (const k in s.cast) s.cast[k] = s.cast[k].filter((x) => x !== dono.id);
+  }
   suceder() {
-    const s = this.estado; s.players = s.players.filter((p) => !p.host); const h = this.herdeiro(), ger = (s.ger || 0) + 1; this.host = null;
+    const s = this.estado; this.largarDono(); const h = this.herdeiro(), ger = (s.ger || 0) + 1; this.host = null;
     if (!h || (this.quedas = (this.quedas || 0) + 1) > 4) { this.fechar(true); this.avisar('fim', 'O dono da sala saiu ou a conexão caiu'); return; }
     if (h.id === this.pid) this.assumir(ger, true); else this.seguir(h.id, ger);
   }
   async assumir(ger, saiu) {
     const velho = this.p, s = this.estado; this.host = null; this.trocando = true;
-    if (saiu) { const dono = s.players.find((p) => p.host); s.players = s.players.filter((p) => !p.host); if (dono) for (const k in s.cast) s.cast[k] = s.cast[k].filter((x) => x !== dono.id); }
+    if (saiu) this.largarDono();
     let p; s.ger = ger; for (let i = 0; i < 3 && !p && this.ativa; i++) { try { p = await this.peer(this.endereco(ger)); } catch (e) {
       // Outra pessoa já assumiu esse lugar: entra na sala dela.
       if (e.type === 'unavailable-id' && saiu) { try { await this.peer(); } catch { break; } velho?.destroy(); return this.seguir(null, ger); }
@@ -243,6 +249,11 @@ class Sala extends EventTarget {
       s.tel.feitos[c + ':' + m.r] = true; this.sync(); this.conferirTelefone(); return;
     }
     else if (m.t === 'regravei' && s.fase === 'assistir') s.refeito = { n: (s.refeito?.n || 0) + 1, quem: p.name };
+    else if (m.t === 'ctl') { if (s.fase !== 'assistir' || !Number.isFinite(m.de)) return; const e = { t: 'ctl', v: m.v | 0, de: m.de, toca: !!m.toca, pid, quem: p.name }; this.transmitir(e); this.avisar('ctl', e); return; }
+    else if (m.t === 'cobrir' || m.t === 'retomar') {
+      if (!['gravar', 'assistir'].includes(s.fase) || !this.cena) return; const fora = m.t === 'cobrir' && s.players.find((x) => x.id === m.de && !x.on);
+      const chars = m.t === 'retomar' ? this.tomadas(pid) : fora ? Object.keys(s.cast).filter((c) => s.cast[c][0] === fora.id) : []; if (chars.length) this.passarFalas(chars, pid); return;
+    }
     else if (m.t === 'edicao') { if (s.fase !== 'assistir' || m.r !== s.rodada || typeof m.texto !== 'string' || m.texto.length > 4e5) return; const e = { t: 'edicao', de: pid, quem: p.name, v: m.v | 0, r: s.rodada, texto: m.texto }; this.transmitir(e, pid); if (pid !== this.pid) this.avisar('edicao', e); return; }
     else if (m.t === 'mic') p.mic = ['ok', 'bloqueado', 'erro'].includes(m.v) ? m.v : '';
     else if (m.t === 'prog-fila') { if (!s.fila.some((x) => x.key === m.key)) return; p.vindo = Object.fromEntries([...Object.entries(p.vindo || {}).filter(([k]) => k !== m.key), [txt(m.key, 60), faixa(m.v, 0, 1, 0)]].slice(-4)); }
@@ -258,7 +269,7 @@ class Sala extends EventTarget {
     else if (m.t === 'nota' && s.fase === 'papagaio' && m.r === s.pg.r && s.pg.etapa === 'ouvir') { const f = (v) => Math.round(faixa(v, 0, 100, 0)); s.pg.notas[pid] = { total: f(m.total), ritmo: f(m.ritmo), tom: f(m.tom) }; this.sync(); this.conferirPapagaio(); return; }
     else if (m.t === 'take' && COM_TAKES.includes(s.fase)) {
       if (!(m.pcm?.byteLength < 6e6)) return;
-      const t = { pid, i: m.i | 0, pcm: m.pcm, rate: Math.min(48000, Math.max(8000, m.rate | 0)), offset: Number(m.offset) || 0, fx: limparFx(m.fx), aj: limparAjuste(m.aj) };
+      const t = { pid, i: m.i | 0, pcm: m.pcm, rate: Math.min(48000, Math.max(8000, m.rate | 0)), offset: Number(m.offset) || 0, fx: limparFx(m.fx), aj: limparAjuste(m.aj) }; if (m.de && m.de !== pid && s.players.some((x) => x.id === m.de)) t.de = m.de;
       this.takes.set(pid + ':' + t.i, t); if (pid !== this.pid) this.transmitir({ t: 'take', ...t }, pid); else this.transmitir({ t: 'take', ...t }); return;
     } else if (m.t === 'pronto' && s.fase === 'gravar') { p.pronto = m.v !== false; this.sync(); this.conferirFim(pid); return; }
     else if (m.t === 'ver-final') { if (s.fase === 'gravar' && s.fim && (pid === s.fim || pid === this.pid)) this.irAssistir(); return; }
@@ -271,11 +282,26 @@ class Sala extends EventTarget {
     if (this.estado?.fase !== 'gravar') return;
     const elenco = this.estado.players.filter((p) => presente(p) && p.total > 0);
     const fim = elenco.every((p) => p.pronto), sozinho = this.estado.players.filter(presente).length < 2;
-    if (fim && (sozinho || !elenco.length)) return this.irAssistir();
+    if (fim && (sozinho || !elenco.length) && !this.orfas().some((x) => x.faltam)) return this.irAssistir(); // falta fala de quem caiu: alguém ainda pode gravar no lugar
     // Todo mundo terminou: quem acabou por último (ou o dono) abre a dublagem final. Até lá ainda dá pra rever.
     const ainda = elenco.some((p) => p.id === this.estado.fim), quem = fim ? (ainda && this.estado.fim) || ultimo || this.pid : null; if (quem !== (this.estado.fim || null)) { this.estado.fim = quem; this.sync(); }
   }
   falar(pid, texto) { if (pid === this.pid) this.avisar('aviso', texto); else { const c = this.conns.get(pid); if (c?.open) c.send({ t: 'aviso', texto }); } }
+  // ---------- falas de quem caiu ----------
+  /** Quem está fora e ainda tem personagem: quantas falas são e quantas faltam gravar. */
+  orfas() { return !this.cena || !this.estado ? [] : this.estado.players.filter((p) => !p.on).map((p) => { const l = this.linhasDe(p.id); return { p, n: l.length, faltam: l.filter((x) => !this.takes.has(p.id + ':' + x.i)).length }; }).filter((x) => x.n); }
+  /** Personagens que eram desta pessoa e hoje estão com outra. */
+  tomadas(pid = this.pid) { const s = this.estado; return Object.keys(s?.cobre || {}).filter((c) => s.cobre[c] === pid && s.cast[c]?.[0] !== pid); }
+  /** Passa personagens pra outra pessoa com o que já foi gravado. O take guarda de quem é a voz (`de`). */
+  passarFalas(chars, para) {
+    const s = this.estado, mexeu = new Set([para]); s.cobre ||= {};
+    for (const c of chars) {
+      const dono = s.cast[c][0]; mexeu.add(dono); s.cast[c] = [para]; s.cobre[c] ??= dono; if (s.cobre[c] === para) delete s.cobre[c]; // `cobre` guarda de quem o personagem era no começo
+      for (const l of this.cena.lines) { const t = l.char === c && this.takes.get(dono + ':' + l.i); if (!t) continue; const n = { ...t, pid: para, de: t.de || dono }; if (n.de === para) delete n.de; this.takes.set(para + ':' + l.i, n); this.transmitir({ t: 'take', ...n }); }
+    }
+    for (const id of mexeu) { const p = s.players.find((x) => x.id === id); if (!p) continue; const l = this.linhasDe(id), feitas = l.filter((x) => this.takes.has(id + ':' + x.i)).length; Object.assign(p, { total: l.length, feitas, pronto: id !== para && p.pronto && l.length > 0 && feitas >= l.length, vezes: (p.vezes || 0) + 1 }); }
+    this.sync(); this.conferirFim();
+  }
   irAssistir() { this.estado.fase = 'assistir'; this.sync(); }
   sync() { this.transmitir({ t: 'estado', estado: this.estado }); this.mudou(); }
   transmitir(m, menos) { for (const [id, c] of this.conns) if (id !== menos && c.open) c.send(m); }
@@ -293,8 +319,12 @@ class Sala extends EventTarget {
   escolherCena(meta, scene) { this.passar(this.itemDe(meta, scene)); }
   passarDaFila(i = 0) { const [k] = this.estado.fila.splice(i, 1); if (k) this.passar(k); }
   // Depois da primeira cena, a sala emenda sozinha: baixou pra todos, já cai nos papéis.
-  passar(item) {
-    const s = this.estado; this.takes.clear(); this.auto = s.rodada > 0; s.pack = item; s.players = s.players.filter(presente); s.votacao = null;
+  /** Joga uma da fila agora. A cena de antes não se perde: vai pra fila e continua baixando. */
+  trocarPela(key, sceneId) { const s = this.estado, i = s.fila.findIndex((x) => x.key === key && x.sceneId === sceneId); if (i < 0 || s.fase !== 'sala') return; const [k] = s.fila.splice(i, 1); this.passar(k, true); }
+  passar(item, guardar) {
+    const s = this.estado, era = s.pack, baixando = s.players.some((p) => p.on && p.prog < 1);
+    if (era?.gb && s.fase === 'sala' && (guardar || baixando) && s.fila.length < MAX_FILA && ![item, ...s.fila].some((x) => x.key === era.key && x.sceneId === era.sceneId)) s.fila.unshift({ ...era, de: era.de || this.eu.name });
+    this.takes.clear(); this.auto = s.rodada > 0; s.pack = item; s.players = s.players.filter(presente); s.votacao = null;
     s.fase = 'sala'; s.cast = {}; for (const p of s.players) Object.assign(p, { prog: 0, erro: '', pronto: false, feitas: 0, total: 0 });
     this.sync();
   }
@@ -318,7 +348,7 @@ class Sala extends EventTarget {
     this.sync();
   }
   irGravar() {
-    const s = this.estado; s.fase = 'gravar'; s.refeito = null; s.fim = null; s.rodada++; this.takes.clear();
+    const s = this.estado; s.fase = 'gravar'; s.refeito = null; s.cobre = {}; s.fim = null; s.rodada++; this.takes.clear();
     for (const p of s.players) Object.assign(p, { pronto: false, feitas: 0, total: this.linhasDe(p.id).length });
     // O sorteio é do dono e vai junto com o estado: todo mundo vê o mesmo roteiro.
     s.roteiro = roteiroDe(s.modo, this.cena.lines, (l) => s.cast[l.char]?.length);
@@ -373,6 +403,7 @@ class Sala extends EventTarget {
     } else if (m.t === 'take') this.takes.set(m.pid + ':' + m.i, m);
     else if (m.t === 'foto') { if (fotoValida(m.foto)) fotos.set(m.pid, m.foto); else fotos.delete(m.pid); this.avisar('mudou'); }
     else if (m.t === 'play') this.avisar('play', m);
+    else if (m.t === 'ctl') this.avisar('ctl', m);
     else if (m.t === 'edicao') this.avisar('edicao', m);
     else if (m.t === 'aviso') this.avisar('aviso', txt(m.texto));
     else if (m.t === 'oferta') { if (m.key === this.estado.pack?.key && !this.cena) this.avisar('oferta', m.key); }
@@ -396,6 +427,8 @@ class Sala extends EventTarget {
   get versoes() { return Math.max(1, ...Object.values(this.estado.cast).map((l) => l.length)); }
   ator(char, versao) { const l = this.estado.cast[char] || []; return l.length ? l[versao % l.length] : null; }
   take(linha, versao) { const a = this.ator(linha.char, versao); return a && this.takes.get(a + ':' + linha.i) || null; }
+  /** De quem é a voz desta fala: quem gravou, mesmo que outra pessoa tenha assumido o personagem depois. */
+  quemFala(linha, versao) { const de = this.take(linha, versao)?.de; return de && this.estado.players.some((p) => p.id === de) ? de : this.ator(linha.char, versao); }
   mudou() {
     for (const k of this.puxando || []) this.soltarDownload(k); // saiu da fila: para de baixar
     if (this.carregando && this.chave() !== this.carregando) this.soltarDownload(this.carregando.split('|')[0]);

@@ -45,6 +45,16 @@ Diagnóstico: a base é boa (salas, troca de dono, editor e download funcionam).
 - [x] Passear pelo site com a sala aberta, com botão fixo pra voltar.
 - [x] Aba Vídeo das configurações esmagava a barra de abas; cor branca do perfil sem seleção visível; menu de modos aparece antes de escolher a cena.
 
+## 6. Versão 1.6
+- [x] Player da sala: pausar, voltar e pular vale pra todo mundo, com os controles também em tela cheia.
+- [x] Voltar ou pausar não estraga o vídeo guardado. Pular pra frente sim: aí ele é gerado em Baixar vídeo.
+- [x] Legenda da dublagem final na língua da cena, com "Em português" à parte da tradução usada pra gravar.
+- [x] Papagaio com até 10 s pra pensar, "Ouvir de novo" e só então o 3, 2, 1.
+- [x] Jogar outra cena enquanto uma baixa: a que estava baixando vai pra fila e continua.
+- [x] Assumir as falas de quem caiu (inclusive do dono), na gravação e na tela final. Quem volta pega de volta.
+- [x] Efeito Telefone quase não se ouvia; tradutor mostrava "100%" toda vez; tentativa de voltar pra uma sala antiga derrubava a sala nova; botão Próxima fixo no lugar.
+- [ ] Conferir com gente de verdade em PCs diferentes: tela cheia e tradução no Chrome.
+
 ## Fica pra depois
 - Remake da biblioteca e da tela de download.
 - Servidor próprio de conexão, pra redes que bloqueiam conexão direta.

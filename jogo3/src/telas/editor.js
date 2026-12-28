@@ -19,7 +19,7 @@ const dizDb = (v) => (v > 0 ? '+' : '') + String(Math.round(v * 10) / 10).replac
 /** O que precisa ficar guardado pra editar depois: as vozes separadas e quem gravou. */
 export function projetoDa(cena, v) {
   const takes = [], ids = new Set();
-  for (const l of cena.lines) { const pid = sala.ator(l.char, v), t = pid && sala.take(l, v); if (!t) continue; ids.add(pid); takes.push({ i: l.i, pid, pcm: t.pcm, rate: t.rate, offset: t.offset, fx: t.fx || '', aj: t.aj || null }); }
+  for (const l of cena.lines) { const pid = sala.quemFala(l, v), t = pid && sala.take(l, v); if (!t) continue; ids.add(pid); takes.push({ i: l.i, pid, pcm: t.pcm, rate: t.rate, offset: t.offset, fx: t.fx || '', aj: t.aj || null }); }
   const gente = sala.estado.players.filter((p) => ids.has(p.id)).map(({ id, name, color, face, bx, by, bs, bocaFoto, foto }) => ({ id, name, color, face, bx, by, bs, bocaFoto, foto: foto ?? fotos.get(id) }));
   return { takes, gente, roteiro: cena.roteiro || null };
 }

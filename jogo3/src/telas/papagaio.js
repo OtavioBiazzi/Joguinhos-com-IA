@@ -29,7 +29,8 @@ export function telaPapagaio() {
     try { await acordar(); await mic.abrir(); } catch { toast('Sem microfone não tem como imitar. Libere no cadeado da barra de endereço.', 'erro'); }
     if (!vivo(n)) return;
     trilho.hidden = false; tela.classList.remove('acabou'); trilho.fala(l);
-    for (let k = 0; k < 2; k++) { trilho.passo(0, k ? 'De novo, pra decorar' : 'Só escuta, ainda não fala'); osd.textContent = 'PLAY'; await palco.preparar(ini); if (!vivo(n)) return; await tocar(ini, fim + .25, (x) => x === l ? 'original' : null, .4); if (!vivo(n)) return; }
+    for (let k = 0; k < 2; k++) { trilho.passo(0, k ? 'De novo, pra decorar' : 'Só escuta, ainda não fala'); osd.textContent = 'PLAY'; await palco.preparar(ini); if (!vivo(n)) return; await tocar(ini, fim + .25, (x) => x === l ? 'original' : null, .4); if (!vivo(n)) return; await pausa(k ? 200 : 900); if (!vivo(n)) return; }
+    if (!await pensar(n, l, ini, fim)) return;
     // A contagem anda no mesmo relógio do som: o 3, 2, 1 cai sempre certinho no começo da fala.
     trilho.passo(1, 'Fala quando a linha começar a andar'); osd.textContent = ''; await palco.preparar(ini); if (!vivo(n)) return;
     mic.gravar(); const toque = tocar(ini - 3, fim + .5, () => null, 0, false), m = mist; let valendo = false; for (let k = 0; k < 4; k++) bipe(m.zero + k, k === 3 ? 0 : 520);
@@ -42,8 +43,22 @@ export function telaPapagaio() {
     const pcm = mic.stream ? await mic.cortar(ultimo.noMic(ini - .1), ultimo.noMic(fim + .4)).catch(() => null) : null; let nota = { total: 0, ritmo: 0, tom: 0 };
     if (pcm) { const t = { i: l.i, pcm: pcm.buffer, rate: 24000, offset: -.1, fx: '' }; nota = await darNota(l.buffer, t); if (!vivo(n)) return; if (!sala.anfitriao) sala.takes.set(sala.pid + ':' + l.i, { pid: sala.pid, ...t }); sala.agir({ t: 'take', ...t }); }
     enviei = true; esperando(); sala.agir({ t: 'nota', r: G().r, ...nota }); contar('falas');
-    if (sala.anfitriao) setTimeout(() => { if (vivo(n)) sala.conferirPapagaio(true); }, 20000);
+    if (sala.anfitriao) setTimeout(() => { if (vivo(n)) sala.conferirPapagaio(true); }, 45000); // quem ouviu de novo três vezes ainda chega a tempo
   }
+  // Tempo pra decorar: até 10 s, dá pra ouvir de novo (a contagem espera) ou ir antes. Só depois vem o 3, 2, 1.
+  let atalho = null;
+  const pensar = (n, l, ini, fim) => new Promise((ok) => {
+    let falta = 10, ouvindo = false, vezes = 0, id = 0; const dizer = () => trilho.passo(1, ouvindo ? 'Ouvindo de novo, a contagem espera' : `Pensa em como vai fazer. Começa em ${falta} s`);
+    const acabar = () => { if (!id) return; clearInterval(id); id = 0; atalho = null; if (vivo(n)) put(acoes); ok(vivo(n)); };
+    const bVai = btn('Já sei, valendo!', { ic: 'play', kind: 'prim grande', key: 'Espaço', onclick: () => !ouvindo && acabar() });
+    const bOuvir = btn('Ouvir de novo', { ic: 'repetir', key: 'O', onclick: async () => {
+      if (ouvindo || vezes >= 3) return; vezes++; ouvindo = true; bVai.disabled = bOuvir.disabled = true; dizer(); await palco.preparar(ini); if (vivo(n)) await tocar(ini, fim + .25, (x) => x === l ? 'original' : null, .4);
+      if (!vivo(n)) return acabar(); ouvindo = false; falta = Math.max(falta, 5); bVai.disabled = false; bOuvir.disabled = vezes >= 3; dizer();
+    } });
+    osd.textContent = ''; put(acoes, bVai, bOuvir); dizer(); atalho = { ' ': bVai, o: bOuvir };
+    id = setInterval(() => { if (!vivo(n)) return acabar(); if (ouvindo) return; if (--falta <= 0) acabar(); else dizer(); }, 1000);
+  });
+  const tecla = (e) => { const b = atalho?.[e.key.toLowerCase()]; if (!b || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.matches?.('input,select,textarea') || document.querySelector('dialog[open]')) return; e.preventDefault(); if (!b.disabled) b.click(); }; addEventListener('keydown', tecla);
   let ultimo = null, vigia = null, enviei = false;
   const bipe = (quando, hz) => { if (!hz) return; const c = ctx(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = hz; g.gain.setValueAtTime(.0001, quando); g.gain.exponentialRampToValueAtTime(.16 * ajustes.volume + .0001, quando + .01); g.gain.exponentialRampToValueAtTime(.0001, quando + .13); o.connect(g).connect(c.destination); o.start(quando); o.stop(quando + .15); };
   function esperando() { if (!enviei || G()?.etapa !== 'ouvir') return; const f = sala.estado.players.filter((p) => p.on && !G().notas[p.id] && p.id !== sala.pid).map((p) => p.name); trilho.passo(3, f.length ? 'Gravado. Falta ' + (f.length > 2 ? f.length + ' pessoas' : f.join(' e ')) : 'Gravado. Lá vêm as notas'); }
@@ -85,6 +100,6 @@ export function telaPapagaio() {
   const plano = () => { est = null; tela.classList.remove('tres'); cenario.prepend(palco.canvas); };
   const tres = leve() ? Promise.resolve(plano()) : document.fonts.load('900 20px Anybody').then(() => import('../estudio3d.js')).then(({ Estudio }) => { if (morto) return; est = new Estudio(palco.canvas); est.por(cenario); est.desistir = () => { est.fechar(); plano(); pesou(); }; tela.classList.add('tres'); pontos(); }).catch((e) => { console.info('Papagaio sem 3D:', e.message); if (!morto) plano(); });
   const pronto = Promise.all([palco.abrir(cena).catch((e) => toast(e.message, 'erro')), tres]);
-  sala.addEventListener('mudou', mudou); tela.sair = () => { mic.ouvintes.delete(trilho.ouvinte); morto = true; vez++; filme?.parar(); raf?.(); calar(); est?.fechar(); palco.fechar(); mic.fechar(); sala.removeEventListener('mudou', mudou); };
+  sala.addEventListener('mudou', mudou); tela.sair = () => { removeEventListener('keydown', tecla); mic.ouvintes.delete(trilho.ouvinte); morto = true; vez++; filme?.parar(); raf?.(); calar(); est?.fechar(); palco.fechar(); mic.fechar(); sala.removeEventListener('mudou', mudou); };
   raf = laco(() => leve() ? 30 : 60, quadro); mudou(); return tela;
 }

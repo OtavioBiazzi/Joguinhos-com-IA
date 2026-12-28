@@ -68,7 +68,10 @@ function porFase() {
   const s = sala.estado; if (!s) return;
   // A cena pode ainda estar carregando pra quem entrou no meio.
   if (COM_TAKES.includes(s.fase) && !sala.cena) return mostrar('espera' + s.pack?.key, telaEspera);
-  mostrar(s.fase + (COM_TAKES.includes(s.fase) ? s.rodada : ''), FASES[s.fase][1]);
+  // Assumir as falas de alguém muda a lista: a tela de gravar abre de novo, mas nunca no meio de uma gravação.
+  const nova = s.fase + (COM_TAKES.includes(s.fase) ? s.rodada : '') + (s.fase === 'gravar' ? '.' + (sala.eu?.vezes || 0) : ''), era = chave;
+  if (nova !== era && s.fase === 'gravar' && era.startsWith(`gravar${s.rodada}.`) && atual?.ocupada?.()) { setTimeout(() => { if (chave === era && sala.ativa) porFase(); }, 250); return; }
+  mostrar(nova, FASES[s.fase][1]);
 }
 let fase = '';
 sala.addEventListener('mudou', () => {

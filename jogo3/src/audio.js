@@ -141,7 +141,8 @@ export function efeito({ fx, aj }, destino) {
     ent.connect(filtro('highpass', 55)).connect(ganho(filtro('lowshelf', 170), 7)).connect(ganho(filtro('peaking', 420, 1), -3)).connect(ganho(filtro('peaking', 3400, .9), 4)).connect(sujeira(1.15)).connect(comp).connect(alto).connect(saida); alto.connect(salao(c, 1.6, 4)).connect(w).connect(saida);
   } else if (fx === 'radio') ent.connect(filtro('highpass', 500)).connect(filtro('lowpass', 2600)).connect(sujeira(2)).connect(saida);
   else if (fx === 'megafone') ent.connect(filtro('bandpass', 1300, 1.1)).connect(sujeira(6)).connect(saida);
-  else if (fx === 'telefone') ent.connect(filtro('highpass', 420)).connect(filtro('lowpass', 3100)).connect(filtro('peaking', 1800, 1.4)).connect(saida);
+  else if (fx === 'telefone') { const meio = filtro('peaking', 1700, 1.1), alto = c.createGain(); meio.gain.value = 9; alto.gain.value = .6; // corte duplo dos dois lados, senão no fone parece voz normal
+    ent.connect(filtro('highpass', 520)).connect(filtro('highpass', 480)).connect(filtro('lowpass', 2700)).connect(filtro('lowpass', 2900)).connect(meio).connect(sujeira(2.2)).connect(alto).connect(saida); }
   else if (fx === 'parede') ent.connect(filtro('lowpass', 480)).connect(filtro('lowpass', 700)).connect(saida);
   else if (fx === 'agua' || fx === 'coro') {
     const vs = fx === 'agua' ? [[.012, .006, 3.2, 1]] : [[.018, .004, .9, .7], [.027, .005, 1.3, .7], [.036, .004, .6, .6]], fim = fx === 'agua' ? filtro('lowpass', 750) : c.createGain(); fim.gain.value = fx === 'coro' ? .42 : 0; fim.connect(saida); if (fx === 'coro') { const seco = c.createGain(); seco.gain.value = .55; ent.connect(seco).connect(saida); }
