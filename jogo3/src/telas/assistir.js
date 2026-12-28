@@ -4,6 +4,8 @@ import { Mistura, acordar, ctx } from '../audio.js';
 import { Palco } from '../palco.js';
 import { dubs } from '../banco.js';
 import { sala } from '../sala.js';
+import { baixarPraDiscord } from '../comprimir.js';
+import { laco, leve } from '../leve.js';
 import { player, volume, telaCheia } from '../player.js';
 import { legendaDe, traduzirCena, temTradutor } from '../traduzir.js';
 import { telaGravar } from './gravar.js';
@@ -46,12 +48,12 @@ export function telaAssistir() {
     else {
       const novo = f && !velho && f.opc === opcoes(), edita = !prep && btn('Editar vídeo', { kind: 'grande', onclick: () => editar() }), dela = !prep && recebidas[versao] && btn('Abrir edição de ' + recebidas[versao].quem, { onclick: async () => { if (!projetos[versao]?.ed || await perguntar('Abrir a edição de ' + recebidas[versao].quem + '?', 'Ela entra no lugar da sua edição deste vídeo.', 'Abrir')) editar(true); } }); if (prep) { prep.texto = h('span', 'Preparando 0%'); }
       put(baixa, h('h2', cena.title), velho && h('p.nota', `${s.refeito.quem} regravou. O vídeo sai com a voz nova.`),
-        h('button.btn.prim.grande', { disabled: !!prep, onclick: () => novo ? saveFile(f.blob, f.nome) : preparar() }, prep ? prep.texto : [icon('download'), 'Baixar vídeo']), edita, dela,
+        h('button.btn.prim.grande', { disabled: !!prep, onclick: () => novo ? saveFile(f.blob, f.nome) : preparar() }, prep ? prep.texto : [icon('download'), 'Baixar vídeo']), novo && !prep && btn('Baixar pro Discord', { title: 'Comprime pra caber em 10 ou 20 MB', onclick: () => baixarPraDiscord(f.blob, f.nome) }), edita, dela,
         prep ? h('p.nota', `Leva ${fmtTime(cena.fim)}, o tempo da cena. Deixe essa aba aberta. `, btn('Cancelar', { kind: 'mini ghost', onclick: () => parar() })) : [opcao('nomeNoVideo', 'Com o nome de quem dubla'), opcao('legendaNoVideo', 'Com legenda')], n > 1 && abas);
     }
     const meu = tocou && !prep && sala.linhasDe(sala.pid).length > 0;
     put(depois, (A || meu) && tocou && !prep && [h('h3', 'E agora?'), h('div.acoes', A && (prox ? btn('Próxima: ' + (prox.title.length > 26 ? prox.title.slice(0, 25) + '…' : prox.title), { ic: 'ff', onclick: () => sala.passarDaFila() }) : btn('Escolher a próxima', { ic: 'ff', onclick: () => abrirCatalogo() })),
-      meu && btn('Regravar minhas falas', { onclick: regravar }), A && [btn('Ver juntos de novo', { onclick: () => sala.play(versao) }), btn('Trocar papéis', { onclick: () => sala.irPapeis() }), btn('Papagaio', { onclick: () => pedirPapagaio() })])]);
+      meu && btn('Regravar minhas falas', { onclick: regravar }), A && [btn('Ver juntos de novo', { onclick: () => sala.play(versao) }), btn('Trocar papéis', { onclick: () => sala.irPapeis() }), btn('Papagaio', { onclick: () => pedirPapagaio() }), btn('Voltar pra sala', { ic: 'arrow-left', onclick: () => sala.voltarSala() })])]);
   }
   // Mudou uma opção ou alguém regravou: o vídeo é refeito em silêncio e baixa sozinho no fim.
   function preparar() { prep = {}; tocar(versao, true); }
@@ -70,9 +72,11 @@ export function telaAssistir() {
   const chegou = ({ detail: m }) => { if (m.r !== sala.estado?.rodada || m.v >= sala.versoes) return; try { recebidas[m.v] = { quem: String(m.quem || 'Alguém').slice(0, 40), ed: JSON.parse(m.texto) }; } catch { return; } toast(`${recebidas[m.v].quem} mandou a edição do vídeo.`, '', !editorAberto() && ['Abrir', () => { if (!morto && !mist) { versao = m.v; tocou = true; editar(true); } }]); if (!mist) painel(); };
   const sairDoEditor = () => { const e = editorAberto(); if (e) { e.close(); toast('Sua edição ficou guardada. É só abrir Editar de novo.'); } };
   const opcoes = () => [ajustes.nomeNoVideo, ajustes.legendaNoVideo, ajustes.tamanhoLegenda, ajustes.traduzir].join();
+  // Guardadas junto do vídeo: em Minhas dublagens o player mostra quem fala em cada pedaço.
+  const falasDe = (v, ini = 0) => cena.lines.flatMap((l) => { const p = quem(sala.ator(l.char, v)); return p && sala.take(l, v) ? l.times.map((t) => ({ de: t + ini, ate: t + ini + l.dur, quem: p.name, texto: legendaDe(cena, l) || '' })) : []; }).sort((a, b) => a.de - b.de);
   function mostrarPlayer() {
     const f = prontos[versao]; video?.fechar(); video = null; let novo = palanque;
-    if (f) { novo = video = player(f.blob); if (f.thumb) video.video.poster = f.thumb; video.querySelector('.moldura').append(legenda); if (!f.comLegenda) video.querySelector('.teclas').append(naTela('verLegenda', 'Legenda')); } else aoVivo.append(legenda);
+    if (f) { novo = video = player(f.blob, { simples: true }); if (f.thumb) video.video.poster = f.thumb; video.querySelector('.moldura').append(legenda); if (!f.comLegenda) video.querySelector('.teclas').append(naTela('verLegenda', 'Legenda')); } else aoVivo.append(legenda);
     if (cine.firstChild !== novo) cine.firstChild.replaceWith(novo);
   }
   async function preparaRostos() {
@@ -112,11 +116,11 @@ export function telaAssistir() {
     const thumb = im ? c.toDataURL('image/jpeg', .8) : '';
     const nome = `${titulo}${s && sala.versoes > 1 ? ' - versão ' + (v + 1) : ''} (dublado).${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
     prontos[v] = { blob, nome, opc, thumb, refeito, comLegenda, ini }; if (!morto && !mist) { mostrarPlayer(); painel(); } if (baixar && !morto) saveFile(blob, nome);
-    try { const antes = await dubs.get(`${inicio}-${v}`); if (antes?.projeto?.ed) projeto.ed = antes.projeto.ed; await dubs.save({ id: `${inicio}-${v}`, title: titulo, elenco: [...rostos.values()].filter((r) => r.p.total).map((r) => r.p.name).join(', '), nome, blob, thumb: thumb || s?.pack?.thumb || '', date: Date.now(), item: s?.pack || null, projeto }); }
+    try { const antes = await dubs.get(`${inicio}-${v}`); if (antes?.projeto?.ed) projeto.ed = antes.projeto.ed; await dubs.save({ id: `${inicio}-${v}`, title: titulo, elenco: [...rostos.values()].filter((r) => r.p.total).map((r) => r.p.name).join(', '), nome, blob, thumb: thumb || s?.pack?.thumb || '', date: Date.now(), item: s?.pack || null, projeto, falas: s ? falasDe(v, ini) : [] }); }
     catch { toast('Sem espaço pra guardar em Minhas dublagens, mas dá pra baixar agora.', 'erro'); }
   }
   function quadro() {
-    if (morto) return; const t = mist ? Math.max(0, mist.t) : 0; barra.style.width = Math.min(100, t / cena.fim * 100) + '%'; tempo.textContent = `${fmtTime(t)} / ${fmtTime(cena.fim)}`;
+    const t = mist ? Math.max(0, mist.t) : 0; barra.style.width = Math.min(100, t / cena.fim * 100) + '%'; tempo.textContent = `${fmtTime(t)} / ${fmtTime(cena.fim)}`;
     if (mist && prep) { if (prep.texto) prep.texto.textContent = `Preparando ${Math.min(99, Math.round(t / cena.fim * 100))}%`; if (mist.t >= cena.fim) parar(true); }
     else if (mist) {
       const l = mist.t >= 0 ? linhaEm(t) : null, id = l && sala.ator(l.char, versao);
@@ -125,14 +129,13 @@ export function telaAssistir() {
       if (mist.t >= cena.fim) parar(true);
     }
     else { const f = video && prontos[versao], l = f && ajustes.verLegenda && !f.comLegenda && !video.video.paused ? linhaEm(video.video.currentTime - f.ini) : null; escrever(l ? legendaDe(cena, l) : ''); }
-    raf = requestAnimationFrame(quadro);
   }
   const play = ({ detail }) => tocar(detail.versao), mudou = () => { const r = sala.estado?.refeito; if (r && r.n !== refeito) { refeito = r.n; toast(`${r.quem} regravou. Dá pra ver de novo com a voz nova.`); } lateral(); votar(); if (!mist) painel(); }, visivel = () => { if (document.hidden && rec) rec.furou = true; };
   const tecla = (e) => { if (e.key.toLowerCase() === 'f' && !e.target.matches('input,select') && !document.querySelector('dialog[open]')) telaCheia(video ? video.querySelector('.moldura') : aoVivo); };
   const cine = h('section.cinema', palanque, faixa, h('div.fim', baixa, urna, depois)); tela.append(turma, cine);
   sala.addEventListener('play', play); sala.addEventListener('mudou', mudou); sala.addEventListener('edicao', chegou); document.addEventListener('visibilitychange', visivel); addEventListener('keydown', tecla);
-  tela.sair = () => { morto = true; avulsa?.close(); sairDoEditor(); parar(); cancelAnimationFrame(raf); palco.fechar(); video?.fechar(); if (document.fullscreenElement) document.exitFullscreen(); sala.removeEventListener('play', play); sala.removeEventListener('mudou', mudou); sala.removeEventListener('edicao', chegou); document.removeEventListener('visibilitychange', visivel); removeEventListener('keydown', tecla); };
+  tela.sair = () => { morto = true; avulsa?.close(); sairDoEditor(); parar(); raf(); palco.fechar(); video?.fechar(); if (document.fullscreenElement) document.exitFullscreen(); sala.removeEventListener('play', play); sala.removeEventListener('mudou', mudou); sala.removeEventListener('edicao', chegou); document.removeEventListener('visibilitychange', visivel); removeEventListener('keydown', tecla); };
   abriu = palco.abrir(cena); abriu.then(() => !mist && palco.mostrar(0, 4)).catch((e) => toast(e.message, 'erro'));
   if (ajustes.traduzir && temTradutor) traduzirCena(cena).catch(() => {});
-  mudou(); quadro(); return tela;
+  mudou(); raf = laco(() => leve() ? 30 : 60, quadro); return tela;
 }

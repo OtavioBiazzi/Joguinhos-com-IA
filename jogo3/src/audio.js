@@ -1,4 +1,5 @@
 // Tudo de som: microfone, efeitos de voz e a mistura sincronizada da cena.
+import { trocarVoz } from './genero.js';
 import { ajustes, salvar } from './ajustes.js';
 
 let _ctx;
@@ -34,7 +35,7 @@ export class Mic {
     await c.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url)); valer(s);
     this.src = c.createMediaStreamSource(this.stream);
     this.no = new AudioWorkletNode(c, 'captura', { numberOfOutputs: 1 });
-    const mudo = c.createGain(); mudo.gain.value = 0;
+    const mudo = this.mudo = c.createGain(); mudo.gain.value = 0;
     this.src.connect(this.no).connect(mudo).connect(c.destination); this.retorno = c.createGain(); this.retorno.gain.value = 0; this.src.connect(this.retorno).connect(c.destination);
     this.no.port.onmessage = ({ data }) => {
       let pico = 0; for (const v of data.pcm) pico = Math.max(pico, Math.abs(v));
@@ -70,7 +71,7 @@ export class Mic {
   fechar() { this.ger = (this.ger || 0) + 1; this.abrindo = null; this.desmontar(); }
   desmontar() {
     this.stream?.getTracks().forEach((t) => t.stop());
-    this.src?.disconnect(); this.no?.disconnect(); this.retorno?.disconnect();
+    this.src?.disconnect(); if (this.no) { this.no.port.postMessage('fim'); this.no.port.onmessage = null; this.no.disconnect(); this.mudo?.disconnect(); } this.retorno?.disconnect();
     this.retorno = this.stream = this.src = this.no = this.pedacos = null; this.nivel = 0;
   }
 }
@@ -101,18 +102,28 @@ export function bufferDoTake(take) {
     // Nivela o volume entre os amigos, sem estourar ruído de quem ficou calado.
     const g = pico > .015 ? Math.min(8, .85 / pico) : 1;
     for (let i = 0; i < d.length; i++) d[i] *= g;
-    const k = (TOM[take.fx] || 1) * 2 ** ((take.aj?.tom || 0) / 12); bufs.set(take, Math.abs(k - 1) > .004 ? afinar(b, k) : b);
+    const partes = limparFx(take.fx).split('+'), genero = partes.find((x) => x === 'mulher' || x === 'homem'); if (genero) b.copyToChannel(trocarVoz(d, take.rate, genero), 0);
+    const k = partes.reduce((m, x) => m * (TOM[x] || 1), 1) * 2 ** ((take.aj?.tom || 0) / 12); bufs.set(take, Math.abs(k - 1) > .004 ? afinar(b, k) : b);
   }
   return bufs.get(take);
 }
 
-export const EFEITOS = [['', 'Normal'], ['cinema', 'Cinema'], ['eco', 'Eco'], ['caverna', 'Caverna'], ['banheiro', 'Banheiro'], ['estadio', 'Estádio'], ['telefone', 'Telefone'], ['radio', 'Rádio'], ['megafone', 'Megafone'], ['agua', 'Debaixo d’água'], ['parede', 'Atrás da parede'], ['robo', 'Robô'], ['alien', 'Alien'], ['coro', 'Coro'], ['monstro', 'Monstro'], ['crianca', 'Criança'], ['esquilo', 'Esquilo']];
+// Os efeitos se juntam: um de cada grupo, gravados como 'esquilo+robo+eco', nessa ordem.
+export const GRUPOS = [
+  ['Voz', [['mulher', 'Feminina'], ['homem', 'Masculina'], ['crianca', 'Criança'], ['esquilo', 'Esquilo'], ['monstro', 'Monstro']]],
+  ['Estilo', [['cinema', 'Cinema'], ['robo', 'Robô'], ['alien', 'Alien'], ['coro', 'Coro']]],
+  ['Lugar', [['eco', 'Eco'], ['caverna', 'Caverna'], ['banheiro', 'Banheiro'], ['estadio', 'Estádio'], ['telefone', 'Telefone'], ['radio', 'Rádio'], ['megafone', 'Megafone'], ['agua', 'Debaixo d’água'], ['parede', 'Atrás da parede']]],
+];
+export const EFEITOS = [['', 'Normal'], ...GRUPOS.flatMap(([, l]) => l)];
+export const temFx = (fx, k) => (fx || '').split('+').includes(k);
+export const limparFx = (fx) => { const l = String(fx || '').slice(0, 80).split('+'); return GRUPOS.map(([, g]) => g.find(([k]) => l.includes(k))?.[0]).filter(Boolean).join('+'); };
+export const nomeFx = (fx) => limparFx(fx).split('+').filter(Boolean).map((k) => EFEITOS.find(([x]) => x === k)[1]).join(' + ') || 'Normal';
 // Ajuste fino da voz: [chave, nome, mínimo, máximo, unidade]
 export const AJUSTE = [['ganho', 'Volume', -18, 18, 'dB'], ['grave', 'Grave', -14, 14, 'dB'], ['agudo', 'Agudo', -14, 14, 'dB'], ['tom', 'Tom', -10, 10, ''], ['eco', 'Eco', 0, 100, '%']];
 export const limparAjuste = (a) => { const o = {}; for (const [k, , min, max] of AJUSTE) { const v = Math.max(min, Math.min(max, Number(a?.[k]) || 0)); if (v) o[k] = v; } return Object.keys(o).length ? o : null; };
 function salao(c, s, curva = 3) { const n = c.sampleRate * s | 0, ir = c.createBuffer(2, n, c.sampleRate), v = c.createConvolver(); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** curva; } v.buffer = ir; return v; }
 export function efeito({ fx, aj }, destino) {
-  const c = ctx(), ent = c.createGain(), osc = []; let saida = destino;
+  const c = ctx(), osc = []; let saida = destino;
   if (aj) { // vem depois do efeito: grave, agudo, eco e volume, com trava pra não estourar
     const g = c.createGain(), b = c.createBiquadFilter(), t = c.createBiquadFilter(), lim = c.createDynamicsCompressor(); b.type = 'lowshelf'; b.frequency.value = 220; b.gain.value = aj.grave || 0; t.type = 'highshelf'; t.frequency.value = 3200; t.gain.value = aj.agudo || 0;
     g.gain.value = 10 ** ((aj.ganho || 0) / 20); lim.threshold.value = -7; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12; b.connect(t).connect(g).connect(lim).connect(destino);
@@ -121,6 +132,7 @@ export function efeito({ fx, aj }, destino) {
   }
   const filtro = (type, f, q = .7) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
   const sujeira = (k) => { const n = c.createWaveShaper(); n.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * k)); return n; };
+  const estagio = (fx, saida) => { const ent = c.createGain();
   if (fx === 'cinema') { // trailer: peito, presença, volume firme e uma sala grande bem de leve
     const ganho = (n, g) => { n.gain.value = g; return n; }, comp = c.createDynamicsCompressor(), alto = c.createGain(), w = c.createGain(); comp.threshold.value = -26; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .16; alto.gain.value = 1.8; w.gain.value = .16;
     ent.connect(filtro('highpass', 55)).connect(ganho(filtro('lowshelf', 170), 7)).connect(ganho(filtro('peaking', 420, 1), -3)).connect(ganho(filtro('peaking', 3400, .9), 4)).connect(sujeira(1.15)).connect(comp).connect(alto).connect(saida); alto.connect(salao(c, 1.6, 4)).connect(w).connect(saida);
@@ -140,6 +152,8 @@ export function efeito({ fx, aj }, destino) {
   } else if (fx === 'caverna' || fx === 'banheiro') {
     const v = salao(c, fx === 'caverna' ? 1.8 : .45), w = c.createGain(); w.gain.value = .7; ent.connect(saida); ent.connect(v).connect(w).connect(saida);
   } else ent.connect(saida);
+  return ent; };
+  const ent = limparFx(fx).split('+').reduceRight((s, x) => estagio(x, s), saida);
   return { ent, parar: () => osc.forEach((o) => o.stop()) };
 }
 

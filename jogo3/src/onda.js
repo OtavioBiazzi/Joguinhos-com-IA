@@ -1,5 +1,6 @@
 // A onda da voz: marca do site. Barras vivas de ponta a ponta, que crescem perto de quem está falando.
 import { h } from './ui.js';
+import { leve } from './leve.js';
 const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const ACENTO = '#ff4326';
 const forma = (i) => .3 + .7 * Math.abs(Math.sin(i * .37) * Math.sin(i * .113 + 1) + .35 * Math.sin(i * 1.7));
@@ -7,7 +8,8 @@ const forma = (i) => .3 + .7 * Math.abs(Math.sin(i * .37) * Math.sin(i * .113 + 
 /** `foco()` devolve { x: 0..1, nivel: 0..1 }: de onde a voz está vindo agora. */
 export function ondaViva(foco) {
   const c = h('canvas.onda-viva', { 'aria-hidden': 'true' }), g = c.getContext('2d'); let x = .2, n = 0, ligou = false;
-  const quadro = (t) => {
+  let ult = 0; const quadro = (t) => {
+    if (ligou && t - ult < (leve() ? 60 : 30)) return requestAnimationFrame(quadro); ult = t;
     if (c.isConnected) ligou = true; else if (ligou) return;
     const W = Math.round(c.clientWidth * Math.min(2, devicePixelRatio)), H = Math.round(c.clientHeight * Math.min(2, devicePixelRatio));
     if (W && H) {

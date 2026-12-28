@@ -1,3 +1,4 @@
+import { baixarPraDiscord } from '../comprimir.js';
 import { h, btn, put, toast, saveFile, modal, fmtSize, icon } from '../ui.js';
 import { dubs, packs } from '../banco.js';
 import { sala } from '../sala.js';
@@ -20,9 +21,9 @@ export function dublagens() {
   const listar = async () => {
     const l = await dubs.list();
     if (!l.length) return put(grade, h('div.vazio', h('p', 'Nada por aqui ainda. Cada cena que você assistir até o fim vem parar aqui, pronta pra baixar.'), btn('Escolher uma cena', { ic: 'library', kind: 'prim', onclick: () => ir('biblioteca') })));
-    put(grade, l.map((d) => h('article.carta', h('button.capa', { 'aria-label': 'Assistir ' + d.title, onclick: () => { const p = player(d.blob, { auto: true }); modal(d.title, p, { wide: true }).addEventListener('close', () => p.fechar()); } }, d.thumb && h('img', { src: d.thumb, alt: '' }), h('span.play', icon('play', 30))),
+    put(grade, l.map((d) => h('article.carta', h('button.capa', { 'aria-label': 'Assistir ' + d.title, onclick: () => { const p = player(d.blob, { auto: true, falas: d.falas, editar: () => { j.close(); editarDublagem(d, listar); } }), j = modal(d.title, p, { wide: true }); j.addEventListener('close', () => p.fechar()); } }, d.thumb && h('img', { src: d.thumb, alt: '' }), h('span.play', icon('play', 30))),
       h('div.frente', h('strong', d.title), h('span', d.elenco, h('i', new Date(d.date).toLocaleDateString('pt-BR'), ', ', fmtSize(d.blob.size))),
-      h('div.acoes', btn('Baixar', { ic: 'download', kind: 'prim mini', onclick: () => saveFile(d.blob, d.nome) }), btn('Editar', { kind: 'mini', onclick: () => editarDublagem(d, listar) }), btn('Regravar', { kind: 'mini', onclick: () => regravar(d) }), btn('Apagar', { kind: 'mini ghost', title: 'Apagar', onclick: async () => { if (confirm('Apagar esta dublagem?')) { await dubs.remove(d.id); listar(); } } }))))));
+      h('div.acoes', btn('Editar', { ic: 'scissors', kind: 'prim mini', onclick: () => editarDublagem(d, listar) }), btn('Baixar', { ic: 'download', kind: 'mini', onclick: () => saveFile(d.blob, d.nome) }), btn('Discord', { kind: 'mini', title: 'Baixar uma versão que cabe em 10 ou 20 MB', onclick: () => baixarPraDiscord(d.blob, d.nome) }), btn('Regravar', { kind: 'mini', onclick: () => regravar(d) }), btn('Apagar', { kind: 'mini ghost', title: 'Apagar', onclick: async () => { if (confirm('Apagar esta dublagem?')) { await dubs.remove(d.id); listar(); } } }))))));
   };
   listar();
   return h('main.biblioteca', h('div.bib-topo', h('h1', 'Minhas dublagens')), grade);

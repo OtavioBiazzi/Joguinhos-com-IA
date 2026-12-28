@@ -1,3 +1,4 @@
+import { marcar } from './leve.js';
 import { h, btn, avatar, put, toast, perguntar } from './ui.js';
 import { ajustes } from './ajustes.js';
 import { sala, lembrarTurma } from './sala.js';
@@ -42,7 +43,7 @@ function cabecalho() {
     h('div.topo-fim', conversa.ligada && btn(conversa.gravando ? 'Mudo na gravação' : conversa.semMic ? 'Sem microfone' : conversa.mudo ? 'Você está mudo' : 'Falando na sala', { kind: 'mini voz' + (conversa.gravando || conversa.mudo || conversa.semMic ? '' : ' aberta'), disabled: conversa.gravando || conversa.semMic, title: 'Ligar ou mutar seu microfone', onclick: () => { alternar(); cabecalho(); } }),
       sala.ativa && s.pack && s.fase !== 'sala' && btn('Trocar cena', { kind: 'mini', title: sala.anfitriao ? 'Largar essa cena e ir pra outra' : 'O dono da sala precisa aceitar', onclick: () => abrirCatalogo({ ja: true }) }),
       sala.ativa && btn('Cenas', { kind: 'mini', onclick: () => abrirCatalogo() }),
-      sala.codigo && sala.ativa && h('span.cod', sala.codigo), sala.ativa && btn('Sair', { ic: 'log-out', kind: 'mini ghost', onclick: () => { if (s.fase === 'sala' || confirm('Sair da sala?')) sala.fechar(); } }),
+      sala.codigo && sala.ativa && btn('Código ' + sala.codigo, { ic: 'link', kind: 'mini cod', title: 'Copiar o convite da sala', onclick: async () => { try { await navigator.clipboard.writeText(sala.link()); toast('Convite copiado, manda no grupo!'); } catch { toast(sala.link()); } } }), sala.ativa && btn('Sair', { ic: 'log-out', kind: 'mini ghost', onclick: async () => { const h = sala.modo === 'host' && sala.herdeiro(); if (await perguntar('Sair da sala?', h ? `A sala continua, e ${h.name} vira o dono.` : s.fase === 'sala' ? 'Dá pra voltar com o mesmo código enquanto tiver gente nela.' : 'O que está sendo gravado agora se perde pra você.', 'Sair', 'Ficar')) sala.fechar(); } }),
       h('button.perfil', { onclick: () => abrirConfig(), 'aria-label': 'Perfil e microfone' }, avatar(ajustes, 46, .3))));
 }
 function mostrar(nova, f) {
@@ -65,11 +66,24 @@ sala.addEventListener('mudou', () => {
 });
 sala.addEventListener('fim', (e) => { if (e.detail) toast(e.detail, 'erro'); history.replaceState(null, '', location.pathname); fase = ''; fecharCatalogo(); mostrar('inicio', inicio); });
 sala.addEventListener('aviso', (e) => toast(e.detail));
+// O dono ofereceu a cena direto do PC dele: quem está baixando decide.
+let ofertando = false;
+sala.addEventListener('oferta', async ({ detail: key }) => {
+  if (ofertando) return; ofertando = true;
+  try {
+    const dono = sala.estado.players.find((p) => p.host)?.name || 'O dono da sala', v = Math.round((sala.eu?.prog || 0) * 100), vale = () => sala.ativa && !sala.cena && sala.estado.pack?.key === key;
+    const sim = await perguntar(`${dono} quer te mandar a cena`, `Ela vem direto do PC dele. Seu download está em ${v}% e continua enquanto isso: vale o que terminar primeiro.`, 'Aceitar', 'Recusar');
+    if (!vale()) return sala.cena && toast('A cena já terminou de baixar'); if (sim) { sala.pegarDoDono(); toast('Recebendo a cena de ' + dono); } else sala.recusarOferta(key);
+  } finally { ofertando = false; }
+});
 rota.addEventListener('ir', ({ detail }) => detail === 'sala' ? porFase() : sala.ativa && detail === 'biblioteca' ? abrirCatalogo() : mostrar(detail, LIVRES[detail]));
 addEventListener('perfil', cabecalho);
-addEventListener('beforeunload', (e) => { if (sala.ativa && sala.estado.fase !== 'sala') e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (sala.ativa && sala.modo !== 'convidado' && (sala.estado.fase !== 'sala' || sala.estado.players.length > 1)) e.preventDefault(); });
 
 ligarBandeja(); mostrar('inicio', inicio);
+const volta = sessionStorage.getItem('volta'); if (volta && !location.hash) { toast('Voltando pra sala ' + volta); entrarSala(volta, null, 8); }
 const convite = location.hash.match(/^#sala=([A-Z]{5})$/i);
 if (convite) { history.replaceState(null, '', location.pathname); const d = h('dialog.modal', h('header', h('h2', 'Te chamaram pra dublar')), h('div.modal-body', h('p', 'Sala ', h('b', convite[1].toUpperCase())), h('button.btn.prim.largo', { onclick: () => { d.close(); d.remove(); entrarSala(convite[1]); } }, 'Entrar na sala'))); document.body.append(d); d.showModal(); }
 document.body.classList.toggle('lado-min', ajustes.ladoMin);
+
+marcar();

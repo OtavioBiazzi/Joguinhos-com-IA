@@ -10,14 +10,14 @@ Crie a sala e mande o convite. Não existe servidor do jogo: o PeerJS (gratuito)
 Para rodar no seu PC, abra `jogar.bat` (precisa do Node.js) e deixe a janela preta aberta. O jogo abre em http://localhost:5174, e esse endereço só funciona no seu PC.
 
 ## Como funciona
-1. **Sala**: o dono escolhe a cena em Cenas e ela baixa sozinha pra todo mundo. Antes de baixar já dá pra ver as vozes e quantas falas cada uma tem. Na sala, um clique na cena já põe ela como próxima. Qualquer um pode pedir uma cena ou pedir pra trocar a de agora, e o pedido abre na tela do dono. Dá pra filtrar por número de pessoas, e com 4 ou mais na sala o filtro liga sozinho. O canto da tela mostra quanto falta pra cada pessoa.
+1. **Sala**: o dono escolhe a cena em Cenas e ela baixa sozinha pra todo mundo. Antes de baixar já dá pra ver as vozes e quantas falas cada uma tem. Na sala, clicar numa cena pergunta antes e põe ela como próxima. Qualquer um pode pedir uma cena ou pedir pra trocar a de agora, e o pedido abre na tela do dono. Dá pra filtrar por número de pessoas, e com 4 ou mais na sala o filtro liga sozinho. O canto da tela mostra quanto falta pra cada pessoa. O download pode ser cancelado, e o código no topo copia o convite em qualquer tela.
 2. **Papéis**: cada um clica nos seus, ou o dono usa Distribuir (completa os vazios) e Aleatório (sorteia tudo). Um personagem é de uma pessoa só, e papel vazio fica com a voz original.
-3. **Gravar**: Espaço grava e para, O ouve o original, P ouve seu take, setas trocam de fala. A barra começa em "prepara", que não conta. Marque Manter pra seguir com o mesmo efeito nas próximas falas e cenas. Tem efeitos prontos (Cinema, Eco, Rádio...) e Ajustar voz (volume, grave, agudo, tom e eco).
+3. **Gravar**: Espaço grava e para, O ouve o original, P ouve seu take, setas trocam de fala. A barra começa em "prepara", que não conta. O botão Voz junta efeitos (um de voz, um de estilo e um de lugar) e escolhe se vale pra essa fala, pro personagem ou pra todas as suas. Voz feminina e Voz masculina mudam a sua voz sozinhas, sem ajustar nada. Tem efeitos prontos (Cinema, Eco, Rádio...) e Ajustar voz (volume, grave, agudo, tom e eco).
 4. **Assistir**: todos veem juntos e baixam o vídeo, com ou sem legenda e nomes. Cada um pode regravar só as próprias falas. As cenas prontas ficam em Minhas dublagens, e o botão Regravar abre a cena de novo sem baixar. A tecla F abre a tela cheia.
 5. **Editar vídeo** (opcional): linha do tempo com a imagem, a voz de cada pessoa, a voz original e o som de fundo separados. Corta, muda a ordem, mexe em volume, entrada e saída suave, efeito e tom. Atalhos no botão Atalhos: K toca, J e L pulam 5 segundos, setas pulam 1, vírgula e ponto andam um quadro, S divide. Mandar pra sala passa os cortes pra galera, e cada um gera o vídeo no próprio PC. Também abre em Minhas dublagens.
 
 ## Outros modos e opções
-- **Papagaio**: em vez de dublar, todo mundo imita a mesma fala e ganha nota de ritmo e tom. O dono escolhe quantas falas jogar.
+- **Papagaio**: em vez de dublar, todo mundo imita a mesma fala e ganha nota de ritmo e tom. A onda da fala aparece com uma linha correndo, tem contagem de 3 segundos e a sua voz é desenhada por cima. O dono escolhe quantas falas jogar e pode parar no meio.
 - **Criar cena**: corte um vídeo seu ou do Internet Archive (até 3 min 30 s), segure F enquanto alguém fala e salve. Aceita legenda .srt, .vtt e .ass.
 - **Perfil**: ponha uma foto do PC, enquadre com zoom e, se quiser, arraste a boca pra cima dela. Clique em alguém pra ver o cartão dele.
 - **Regras da sala**: votação, limite de takes, abertura com o elenco, fila livre e chat de voz. Tudo vem desligado, e o chat muta todo mundo na gravação.
@@ -31,6 +31,9 @@ Use fone. O microfone liga sozinho na gravação, e em Configurações > Som dá
 
 ## Se algo der errado
 - **Download lento**: o jogo puxa de até 4 servidores do GameBanana ao mesmo tempo e larga os lentos ou travados. Se ficar parado, tem o botão Trocar servidor, e a cena também pode vir direto do dono da sala. Depois de 12 segundos sem andar ele tenta isso sozinho.
+- **O dono saiu**: outra pessoa assume a sala sozinha, com o mesmo código. O dono também pode passar a sala pra alguém em Tornar dono.
+- **Travando**: em Configurações, Vídeo, dá pra ligar o modo leve. Sem aceleração de hardware no navegador ele liga sozinho.
+- **Mandar no Discord**: Baixar pro Discord comprime o vídeo pra caber em 10 ou 20 MB.
 - **Mod não baixa**: baixe na página do mod e arraste o .zip, .rar ou .7z para Cenas.
 - **Amigo não conecta**: algumas redes (faculdade, 4G) bloqueiam conexão direta. Dá para usar outro servidor em `src/config.js`.
 - **O anfitrião não pode fechar a aba**: a sala vive no navegador dele.
@@ -47,6 +50,8 @@ Use fone. O microfone liga sozinho na gravação, e em Configurações > Som dá
 | `src/traduzir.js` | Tradução da legenda |
 | `src/mods.js` | Leitura dos mods |
 | `src/estudio3d.js` | Palco 3D do Papagaio |
+| `src/leve.js` | Modo leve e ritmo de desenho |
+| `src/comprimir.js` | Vídeo menor pro Discord |
 | `src/conversa.js` | Chat de voz |
 | `src/arquivo.js` | Internet Archive |
 | `src/audio.js`, `src/palco.js` | Gravação, mistura e vídeo |

@@ -1,6 +1,7 @@
 // Perfil e configurações: uma janela com abas. O que muda aqui vale na hora.
+import { marcar, semPlaca } from '../leve.js';
 import { h, btn, avatar, toast, modal, put, COLORS, FACES } from '../ui.js';
-import { ajustes, salvar } from '../ajustes.js';
+import { ajustes, salvar, VERSAO, DATA } from '../ajustes.js';
 import { mic } from '../audio.js';
 import { painelMic } from './microfone.js';
 import { ajustarFoto, esquecerFoto } from './perfil.js';
@@ -64,11 +65,13 @@ export function abrirConfig({ aba = 'Perfil', depois } = {}) {
     h('h3', 'Na sua tela'), chave('Mostrar quem dubla', 'Rosto e nome de quem está falando. Só muda pra você.', ajustes.verNome, (v) => salvar({ verNome: v })), chave('Mostrar legenda', '', ajustes.verLegenda, (v) => salvar({ verLegenda: v })),
     h('h3', 'No vídeo baixado'), chave('Pôr quem dubla', '', ajustes.nomeNoVideo, (v) => salvar({ nomeNoVideo: v })), chave('Pôr legenda', '', ajustes.legendaNoVideo, (v) => salvar({ legendaNoVideo: v })),
     opcoes('Tamanho da legenda', [[.8, 'Pequena'], [1, 'Média'], [1.3, 'Grande']], ajustes.tamanhoLegenda, (v) => salvar({ tamanhoLegenda: v })),
-    opcoes('Qualidade do vídeo', [[1, '720p'], [1.5, '1080p']], ajustes.qualidade, (v) => salvar({ qualidade: v })));
+    opcoes('Qualidade do vídeo', [[1, '720p'], [1.5, '1080p']], ajustes.qualidade, (v) => salvar({ qualidade: v })),
+    h('h3', 'Desempenho'), opcoes('Efeitos na tela', [['auto', 'Automático'], ['cheio', 'Completo'], ['leve', 'Leve']], ajustes.desempenho, (v) => { salvar({ desempenho: v }); marcar(); }),
+    h('p.nota', semPlaca() ? 'Seu navegador está sem aceleração de hardware, e isso pesa muito. No Chrome, ligue em Configurações, Sistema, Usar aceleração gráfica quando disponível, e reinicie o navegador.' : 'O leve tira o 3D do Papagaio e grava o vídeo em 540p. Vale a partir da próxima tela.'));
   const ABAS = { Perfil: perfil, Som: som, Vídeo: video, 'Regras da sala': regrasDaSala };
   const abrir = (a) => { cancelAnimationFrame(raf); put(abas, Object.keys(ABAS).map((k) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === a), onclick: () => abrir(k) }, k))); put(corpo, ABAS[a]()); };
   let ok = false;
-  const d = modal(depois ? 'Primeiro, quem é você?' : 'Configurações', [!depois && abas, corpo], { wide: true });
+  const d = modal(depois ? 'Primeiro, quem é você?' : 'Configurações', [!depois && abas, corpo, !depois && h('p.versao', `Versão ${VERSAO}, de ${DATA}`)], { wide: true });
   d.classList.add('config'); if (!depois) d.classList.add('fixa'); abrir(aba);
   d.addEventListener('close', () => { cancelAnimationFrame(raf); if (sala.estado?.fase !== 'papagaio' && !document.querySelector('.gravar')) mic.fechar(); aplicar(); });
   if (!ajustes.nome) d.querySelector('#nome')?.focus();
