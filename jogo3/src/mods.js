@@ -4,6 +4,7 @@ import { Reader, ZipReader, ZipWriter, BlobReader, BlobWriter, TextWriter, confi
 import { packs } from './banco.js';
 import { baixar, pedaco } from './gamebanana.js';
 import { decodificar } from './audio.js';
+import { ehRar5, abrirRar } from './rar.js';
 
 configure({ useWebWorkers: false });
 const AUDIO = /\.(wav|mp3|ogg|m4a|flac)$/i, IMG = /\.(png|jpe?g|webp|gif|bmp)$/i, VIDEO = /\.(mp4|webm|ogv)$/i;
@@ -14,9 +15,12 @@ const stem = (n) => n.replace(/\.[^.]+$/, '');
 const base = (p) => p.split('/').pop();
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 
-async function comoZip(blob) {
-  const sig = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+async function comoZip(blob, avisar) {
+  const sig = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
   if (sig[0] === 0x50 && sig[1] === 0x4b) return blob;
+  if (ehRar5(sig)) return abrirRar(blob, avisar);
+  // O que sobra (.7z e .rar antigo) passa inteiro pela memória, e ali não cabe um arquivo gigante.
+  if (blob.size > 9e8) throw new Error('Esse arquivo é grande demais pra abrir no navegador nesse formato');
   const { Archive } = await import('../vendor/libarchive/libarchive.js');
   Archive.init({ workerUrl: new URL('../vendor/libarchive/worker-bundle.js', import.meta.url).href });
   const ar = await Archive.open(new File([blob], 'mod'));
@@ -49,7 +53,7 @@ async function abrir(blob) {
     const path = e.filename.replace(/\\/g, '/'), i = path.lastIndexOf('/');
     const d = path.slice(0, Math.max(0, i));
     if (!dirs.has(d)) dirs.set(d, new Map());
-    dirs.get(d).set(path.slice(i + 1).toLowerCase(), { e, name: path.slice(i + 1) });
+    dirs.get(d).set(path.slice(i + 1).toLowerCase(), { e, zip: blob, name: path.slice(i + 1) });
   }
   return dirs;
 }
@@ -69,6 +73,8 @@ class Remoto extends Reader {
 }
 const elencoDe = (ls) => { const n = new Map(); for (const l of ls) n.set(l.char, (n.get(l.char) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1]).slice(0, 24); };
 const chaveGb = (mod, file) => ({ key: 'gb:' + file.id, title: mod.title, thumb: mod.thumb, author: mod.author, url: mod.url, gb: { mod: { id: mod.id, title: mod.title, author: mod.author, url: mod.url, thumb: mod.thumb }, file } });
+/** Um .rar não dá pra espiar de longe. Entra na sala assim mesmo, e a cena se revela quando baixar. */
+export const semEspiar = (mod, file) => file.seguro && /\.(rar|7z)$/i.test(file.name) ? { ...chaveGb(mod, file), size: file.size, previa: true, cega: true, scenes: [{ id: '', title: mod.title, tipo: 'video', falas: 0, papeis: 0, thumb: '' }] } : null;
 const espiados = new Map();
 /** Diz as cenas, vozes e falas de um mod sem baixar. Só dá em .zip, e pacotes gigantes ficam de fora. */
 export function espiar(mod, file) {
@@ -87,7 +93,12 @@ export function espiar(mod, file) {
   return espiados.get(file.id);
 }
 const texto = (f) => f.e.getData(new TextWriter());
-const dados = (f) => f.e.getData(new BlobWriter(MIME[ext(f.name)] || 'application/octet-stream'));
+const dados = async (f) => {
+  const { e, zip } = f, tipo = MIME[ext(f.name)] || 'application/octet-stream';
+  // Guardado sem compressão: aponta direto pro pedaço do arquivo, sem copiar o vídeo inteiro.
+  if (zip instanceof Blob && e.compressionMethod === 0 && !e.encrypted) { const c = new DataView(await zip.slice(e.offset, e.offset + 30).arrayBuffer()); if (c.getUint32(0, true) === 0x04034b50) { const a = e.offset + 30 + c.getUint16(26, true) + c.getUint16(28, true); return zip.slice(a, a + e.uncompressedSize, tipo); } }
+  return e.getData(new BlobWriter(tipo));
+};
 
 function achar(files, nome, re) {
   if (!nome) return;
@@ -145,8 +156,8 @@ async function miniatura(f) {
   } catch { return ''; }
 }
 
-export async function importar(blob, { key, title, thumb = '', author = '', url = '', gb = null }) {
-  const zip = await comoZip(blob), scenes = await lerTudo(zip);
+export async function importar(blob, { key, title, thumb = '', author = '', url = '', gb = null }, avisar) {
+  const zip = await comoZip(blob, avisar), scenes = await lerTudo(zip);
   if (!scenes.length) throw new Error('Esse arquivo não tem nenhuma cena ou fala que o jogo entenda');
   const meta = { key, title, thumb, author, url, gb, size: zip.size, addedAt: Date.now(), scenes: [] };
   for (const s of scenes) {
@@ -181,12 +192,15 @@ export function baixarMod(mod, file, onProgress = () => {}, { avulso } = {}) {
 }
 async function baixarAgora(mod, file, onProgress, signal, controle) {
   const info = chaveGb(mod, file), ja = await packs.get(info.key); if (ja) return ja;
-  const blob = await baixar(file, onProgress, signal, controle); onProgress(1); return importar(blob, info);
+  // Abrir um .rar de episódio inteiro também leva um tempo: fica com o fim da barra.
+  const parte = /\.zip$/i.test(file.name) ? 1 : .9, blob = await baixar(file, (v) => onProgress(v * parte), signal, controle); onProgress(parte);
+  return importar(blob, info, (v) => onProgress(parte + (1 - parte) * v));
 }
 
 export async function carregarCena(key, sceneId) {
   const zip = await packs.file(key);
   if (!zip) throw new Error('Mod não está baixado');
+  if (!sceneId) sceneId = (await packs.get(key))?.scenes[0]?.id || ''; // entrou na sala sem ser espiada: vale a primeira
   const dir = sceneId.slice(0, sceneId.lastIndexOf('#'));
   const files = (await abrir(zip)).get(dir);
   const s = files && (await lerPasta(dir, files)).find((x) => x.id === sceneId);

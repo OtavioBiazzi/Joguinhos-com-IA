@@ -12,7 +12,7 @@ import { comecar } from './telas/modos.js';
 import { COM_TAKES } from './modos.js';
 import { conversa, alternar } from './conversa.js';
 import { criar } from './telas/criar.js';
-import { biblioteca, abrirCatalogo, fecharCatalogo } from './telas/biblioteca.js';
+import { biblioteca, abrirCatalogo, fecharCatalogo, abrirMeu } from './telas/biblioteca.js';
 import { telaSala, telaPapeis, telaEspera } from './telas/sala.js';
 import { telaGravar } from './telas/gravar.js';
 import { telaAssistir } from './telas/assistir.js';
@@ -88,6 +88,7 @@ sala.addEventListener('mudou', () => {
 });
 sala.addEventListener('fim', (e) => { if (e.detail) toast(e.detail, 'erro'); history.replaceState(null, '', location.pathname); fase = ''; fecharCatalogo(); chave = ''; mostrar('inicio', inicio); });
 sala.addEventListener('aviso', (e) => toast(e.detail));
+sala.addEventListener('varias', ({ detail: m }) => toast(`Esse arquivo tem ${m.scenes.length} cenas. Ficou a primeira.`, '', ['Ver todas', () => abrirMeu(m)]));
 // O dono ofereceu a cena direto do PC dele: quem está baixando decide.
 let ofertando = false;
 sala.addEventListener('oferta', async ({ detail: key }) => {

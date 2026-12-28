@@ -62,7 +62,7 @@ export function telaSala() {
           sala.anfitriao && !x.host && btn('', { ic: 'x', kind: 'mini ghost', title: 'Tirar ' + x.name, onclick: () => sala.tirar(x.id) }))),
           sala.modo !== 'solo' && s.players.length < 8 && h('li.vago', 'Esperando mais gente…')), btn('Meu microfone', { onclick: () => abrirConfig({ aba: 'Som' }) }), sala.anfitriao && btn('Regras da sala', { onclick: () => abrirConfig({ aba: 'Regras da sala' }) })),
       h('section.cartaz', { class: p ? '' : 'vazio' },
-        p ? [p.thumb && h('img', { src: p.thumb.replace(/\/530-90_(?=[^/]+$)/, '/'), alt: '' }), h('div.cartaz-info', h('h2', { 'aria-label': p.title }, justa(quebrar(p.title, 16))), h('p', `${plural(p.papeis, 'papel', 'papéis')} e ${plural(p.falas, 'fala', 'falas')}`, p.author && `. Mod de ${p.author}`), eu?.erro && h('p.erro', eu.erro, ' ', btn('Tentar de novo', { kind: 'mini', onclick: () => sala.carregar() })),
+        p ? [p.thumb && h('img', { src: p.thumb.replace(/\/530-90_(?=[^/]+$)/, '/'), alt: '' }), h('div.cartaz-info', h('h2', { 'aria-label': p.title }, justa(quebrar(p.title, 16))), h('p', p.papeis ? `${plural(p.papeis, 'papel', 'papéis')} e ${plural(p.falas, 'fala', 'falas')}` : 'As vozes aparecem quando terminar de baixar', p.author && `. Mod de ${p.author}`), eu?.erro && h('p.erro', eu.erro, ' ', btn('Tentar de novo', { kind: 'mini', onclick: () => sala.carregar() })),
           !todos && h('div.rebobina', on.map((x) => { let f = cargas.get(x.id); if (!f) cargas.set(x.id, f = carregador({ nome: x.name})); f.prog(x.prog, x.erro ? 'Travou' : undefined); return f; })), !todos && socorro(),
           seletorModos(),
           h('div.acoes', sala.anfitriao ? [

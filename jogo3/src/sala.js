@@ -30,7 +30,7 @@ const txt = (v, n = 160) => String(v ?? '').slice(0, n);
 function limparPedido(k) {
   const m = k?.gb?.mod, f = k?.gb?.file; if (!m || !f || !/\.(zip|rar|7z)$/i.test(f.name)) return null;
   const thumb = (t) => /^(https:\/\/images\.gamebanana\.com\/|data:image\/jpeg;base64,)/.test(t) ? txt(t, 60000) : '', url = `https://gamebanana.com/mods/${m.id | 0}`;
-  return { key: 'gb:' + (f.id | 0), sceneId: txt(k.sceneId, 300), title: txt(k.title), modTitle: txt(k.modTitle), thumb: thumb(k.thumb), author: txt(k.author, 60), url, tipo: k.tipo === 'falas' ? 'falas' : 'video', falas: k.falas | 0, papeis: k.papeis | 0, gb: { mod: { id: m.id | 0, title: txt(m.title), author: txt(m.author, 60), url, thumb: thumb(m.thumb) }, file: { id: f.id | 0, name: txt(f.name), size: f.size | 0 } } };
+  return { key: 'gb:' + (f.id | 0), sceneId: txt(k.sceneId, 300), title: txt(k.title), modTitle: txt(k.modTitle), thumb: thumb(k.thumb), author: txt(k.author, 60), url, tipo: k.tipo === 'falas' ? 'falas' : 'video', falas: k.falas | 0, papeis: k.papeis | 0, gb: { mod: { id: m.id | 0, title: txt(m.title), author: txt(m.author, 60), url, thumb: thumb(m.thumb) }, file: { id: f.id | 0, name: txt(f.name), size: faixa(f.size, 0, 1e11, 0) } } };
 }
 
 // Guarda só neste navegador os rostos de quem jogou com você, para a tela inicial.
@@ -469,7 +469,7 @@ class Sala extends EventTarget {
   vigiarDownload(chave) {
     let v = -1, desde = Date.now(), pediu = false; const fila = setInterval(() => {
       if (!this.ativa || this.chave() !== chave || this.cena) return clearInterval(fila);
-      const key = this.estado.pack.key, d = downloads.lista.find((x) => x.key === key), agora = this.chegando ? this.chegando.n0 : d?.v || 0; if (agora - v > (this.chegando ? 0 : .01)) { v = agora; desde = Date.now(); return; }
+      const key = this.estado.pack.key, d = downloads.lista.find((x) => x.key === key), agora = this.chegando ? this.chegando.n0 : d?.v || 0; if (agora - v > (this.chegando || agora >= .9 ? 0 : .01)) { v = agora; desde = Date.now(); return; }
       if (Date.now() - desde < 12000) return; desde = Date.now(); d?.trocar();
       if (!pediu && this.semDono !== key && this.modo === 'convidado' && this.estado.players.find((p) => p.host)?.prog >= 1) { pediu = true; this.pegarDoDono(); }
     }, 1500);
@@ -506,8 +506,14 @@ class Sala extends EventTarget {
       if (!valido()) return;
       const cena = await carregarCena(key, sceneId);
       if (!valido() || this.cena) { cena.liberar(); return; }
-      this.cena = cena; this.prog(1); this.avisar('mudou'); this.adiantar();
+      this.cena = cena; if (!sceneId) await this.revelar(key, cena); this.prog(1); this.avisar('mudou'); this.adiantar();
     } catch (e) { console.error(e); if (valido()) this.prog(0, e.message); }
+  }
+  // A cena entrou sem ninguém saber o que tinha dentro (.rar). Agora o dono conta pra sala as vozes e as falas.
+  async revelar(key, cena) {
+    if (this.modo === 'convidado') return; const meta = await packs.get(key), k = this.estado.pack; if (k?.key !== key || k.sceneId) return;
+    k.falas = cena.lines.length; k.papeis = cena.chars.length; k.tipo = cena.tipo; this.sync();
+    if (meta?.scenes.length > 1) this.avisar('varias', meta);
   }
   novoPerfil() { if (this.ativa) { this.agir({ t: 'perfil', perfil: perfil() }); this.agir({ t: 'foto', foto: ajustes.foto }); this.agir({ t: 'capa', capa: ajustes.capa }); } }
   link() { return location.origin + location.pathname + '#sala=' + this.codigo; }

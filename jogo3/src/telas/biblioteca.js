@@ -1,7 +1,7 @@
 import { APARELHO } from '../celular.js';
 import { h, btn, aoChegar, icon, toast, modal, put, fmtSize, plural, saveFile, perguntar, trazer } from '../ui.js';
 import { CATEGORIAS, ORDENS, IDIOMAS, listar, pesquisar, arquivos, sortear } from '../gamebanana.js';
-import { baixarMod, importarArquivo, espiar } from '../mods.js';
+import { baixarMod, importarArquivo, espiar, semEspiar } from '../mods.js';
 import { vozesDe, vozesSabidas, anotarVozes } from '../vozes.js';
 import { packs } from '../banco.js';
 import { ordenar } from '../busca.js';
@@ -32,7 +32,7 @@ export const fecharCatalogo = () => aberta?.close();
 let pendente = null; // cena clicada na tela inicial
 export const verMod = (m) => { pendente = m; ir('biblioteca'); };
 
-const vozes = (c) => `${plural(c.papeis, 'voz', 'vozes')}, ${plural(c.falas, 'fala', 'falas')}${c.tipo === 'falas' ? ', sem vídeo' : ''}`;
+const vozes = (c) => !c.papeis ? 'As vozes aparecem depois de baixar' : `${plural(c.papeis, 'voz', 'vozes')}, ${plural(c.falas, 'fala', 'falas')}${c.tipo === 'falas' ? ', sem vídeo' : ''}`;
 const avisoGrande = (t) => perguntar('Essa cena é das grandes', `São ${fmtSize(t)}. Vai demorar mais, e quem estiver na sala também precisa baixar e ter esse espaço livre no ${APARELHO}. Dá pra ir fazendo outra coisa enquanto baixa.`, 'Baixar mesmo assim', 'Escolher outra');
 // Lista de cenas de um mod. Funciona até antes de baixar: a sala baixa pra todo mundo ao mesmo tempo.
 function cenas(meta, ao) {
@@ -46,7 +46,7 @@ function cenas(meta, ao) {
       sala.anfitriao || meta.gb ? btn(trocar ? 'Pedir pra trocar' : direto ? 'Pôr na fila' : 'Pedir essa cena', { ic: 'plus', kind: sala.anfitriao && livre ? '' : 'prim', onclick: pedir }) : h('p.nota', 'Só dá pra pedir cena do GameBanana.')]
     : [btn('Dublar em grupo', { ic: 'play', kind: 'prim', onclick: usar(() => comNome(async () => { await criarSala(); if (sala.ativa && sala.codigo) sala.escolherCena(meta, escolhida); })) }),
       btn('Dublar sozinho', { onclick: usar(() => comNome(async () => { await acordar(); sala.solo(); sala.escolherCena(meta, escolhida); ir('sala'); })) })],
-    meta.previa && (!sala.ativa || sala.anfitriao) && btn('Só baixar', { ic: 'download', kind: 'ghost', onclick: usar(() => { baixarMod(meta.gb.mod, meta.gb.file, () => {}, { avulso: true }).catch((e) => e.name !== 'AbortError' && toast(e.message, 'erro')); toast('Baixando. Pode continuar usando o site.'); }) })));
+    meta.previa && !sala.ativa && btn('Só baixar', { ic: 'download', kind: 'ghost', onclick: usar(() => { baixarMod(meta.gb.mod, meta.gb.file, () => {}, { avulso: true }).catch((e) => e.name !== 'AbortError' && toast(e.message, 'erro')); toast('Baixando. Pode continuar usando o site.'); }) })));
 }
 export function abrirMeu(m, mudou = () => {}) {
   const d = modal(m.title, h('div.detalhe', cenas(m, () => d.close()),
@@ -125,7 +125,7 @@ export function biblioteca() {
     if (el.classList.contains('pegando')) return; el.classList.add('pegando');
     try {
       const fs = await arquivos(m.id); if (fs.length !== 1) return await abrirMod(m);
-      const meta = (await packs.get('gb:' + fs[0].id)) || await espiar(m, fs[0]).catch(() => null); if (!meta || meta.scenes.length !== 1) return await abrirMod(m);
+      const meta = (await packs.get('gb:' + fs[0].id)) || semEspiar(m, fs[0]) || await espiar(m, fs[0]).catch(() => null); if (!meta || meta.scenes.length !== 1) return await abrirMod(m);
       const s = sala.estado, A = sala.anfitriao, c = meta.scenes[0];
       const gravando = OCUPADA.includes(s.fase);
       const agora = A && (jaVale || (!s.pack && !gravando)), quanto = [c.papeis && plural(c.papeis, 'voz', 'vozes'), c.falas && plural(c.falas, 'fala', 'falas'), meta.size && fmtSize(meta.size)].filter(Boolean).join(', ');
@@ -176,17 +176,17 @@ export function biblioteca() {
     try {
       const fs = await arquivos(m.id), tenho = await packs.list();
       if (!fs.length) return put(corpo, h('p.nota', 'Esse mod não tem arquivo que dê pra usar aqui.'));
-      if (fs.length === 1) { const ja = tenho.find((p) => p.key === 'gb:' + fs[0].id) || await espiar(m, fs[0]).catch(() => null); if (ja) { anotarVozes(m.id, ja); return pronto(ja); } }
+      if (fs.length === 1) { const ja = tenho.find((p) => p.key === 'gb:' + fs[0].id) || semEspiar(m, fs[0]) || await espiar(m, fs[0]).catch(() => null); if (ja) { if (!ja.cega) anotarVozes(m.id, ja); return pronto(ja); } }
       put(corpo, fs.map((f) => {
-        const ja = tenho.find((p) => p.key === 'gb:' + f.id), txt = h('small', fmtSize(f.size) + (f.seguro ? '' : ', o GameBanana marcou este arquivo como suspeito')); let meta = ja;
-        const pede = sala.ativa && !sala.anfitriao, b = btn(pede ? 'Pedir essa' : ja ? 'Abrir' : 'Baixar', { ic: ja ? 'play' : 'download', kind: 'prim', onclick: async () => {
+        const ja = tenho.find((p) => p.key === 'gb:' + f.id), txt = h('small', fmtSize(f.size) + (f.seguro ? '' : ', o GameBanana marcou este arquivo como suspeito')); let meta = ja || semEspiar(m, f);
+        const pede = sala.ativa && !sala.anfitriao, b = btn(pede ? 'Pedir essa' : ja ? 'Abrir' : meta ? 'Escolher' : 'Baixar', { ic: ja || meta ? 'play' : 'download', kind: 'prim', onclick: async () => {
           if (meta) return pronto(meta); if (f.size > GRANDE && !await avisoGrande(f.size)) return; b.disabled = true;
-          try { acordar(); const x = await baixarMod(m, f, (v) => { txt.textContent = v >= 1 ? 'Abrindo a cena…' : `Baixando ${Math.round(v * 100)}% de ${fmtSize(f.size)}. Pode fechar, continua sozinho.`; }, { avulso: true }); if (pede && sala.ativa && x.scenes.length === 1) { toast(...sala.agir({ t: 'pedir', pack: sala.itemDe(x, x.scenes[0]) }) ? ['Pedido enviado pro dono da sala'] : [SEM_SALA, 'erro']); d.close(); } else if (d.isConnected) pronto(x); }
+          try { acordar(); const x = await baixarMod(m, f, (v) => { txt.textContent = v >= .9 && !/\.zip$/i.test(f.name) || v >= 1 ? 'Abrindo a cena…' : `Baixando ${Math.round(v * 100)}% de ${fmtSize(f.size)}. Pode fechar, continua sozinho.`; }, { avulso: true }); if (pede && sala.ativa && x.scenes.length === 1) { toast(...sala.agir({ t: 'pedir', pack: sala.itemDe(x, x.scenes[0]) }) ? ['Pedido enviado pro dono da sala'] : [SEM_SALA, 'erro']); d.close(); } else if (d.isConnected) pronto(x); }
           catch (e) { b.disabled = false; txt.textContent = fmtSize(f.size); if (e.name !== 'AbortError') toast(e.message + '. Dá pra baixar na página do mod e arrastar o arquivo aqui.', 'erro'); }
         } });
         b.disabled = !f.seguro && !ja; const l = h('div.arquivo', h('div', h('b', f.desc || f.name), txt), b);
         if (ja) txt.textContent = resumo(ja) + ', já baixada';
-        else if (fs.length > 1) espiar(m, f).then((x) => { meta = x; txt.textContent = `${fmtSize(f.size)}, ${resumo(x)}`; put(b, h('span', 'Escolher')); }, () => {});
+        else if (fs.length > 1 && !meta) espiar(m, f).then((x) => { meta = x; txt.textContent = `${fmtSize(f.size)}, ${resumo(x)}`; put(b, h('span', 'Escolher')); }, () => {});
         return l;
       }));
     } catch { put(corpo, h('p.nota', 'Não consegui ver os arquivos desse mod agora.')); }
