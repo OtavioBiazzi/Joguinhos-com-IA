@@ -334,3 +334,6 @@ select:not([multiple]){appearance:none;-webkit-appearance:none;padding-right:44p
 .galera li.com-capa{position:relative;isolation:isolate;padding:10px;border-radius:12px;overflow:hidden}.galera li.com-capa::before{content:'';position:absolute;inset:0;z-index:-2;background:var(--capa)}.galera li.com-capa::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0c0c0ee0,#0c0c0ea8)}.galera li.com-capa :is(small,q){color:#e4e4ea}.lado-min .galera li.com-capa{padding:0;overflow:visible}.lado-min .galera li.com-capa::before,.lado-min .galera li.com-capa::after{display:none}
 @media(max-width:980px){.perfil-aba .perfil-lado{margin-top:-70px;padding:0 14px}.perfil-aba .rosto{width:170px}.por-foto strong{font-size:21px}}
 .modal.config .modal-body,.modal.config .modal-body>*{min-width:0}.modal.config .modal-body{grid-template-columns:minmax(0,1fr)}
+/* pedaços que só um dos dois mostra: o celular está em celular.css */
+.so-cel.so-cel{display:none}
+@media(min-width:761px){.topo-fim .voz svg{display:none}}

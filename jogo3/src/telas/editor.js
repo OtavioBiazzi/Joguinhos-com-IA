@@ -11,7 +11,7 @@ import { telaCheia, volume } from '../player.js';
 import { baixarVideo } from '../comprimir.js';
 import { legendaDe } from '../traduzir.js';
 
-const CAB = 190, MIN = 2 / FPS, QUADRO = 1 / FPS;
+const CAB = matchMedia('(max-width:760px)').matches ? 112 : 190, MIN = 2 / FPS, QUADRO = 1 / FPS;
 const relogio = (t) => { const q = Math.round(t * FPS); return `${fmtTime(Math.floor(q / FPS))}:${String(q % FPS).padStart(2, '0')}`; };
 const ondas = new WeakMap(), onda = (b) => { let p = ondas.get(b); if (!p) ondas.set(b, p = picos(b.getChannelData(0), Math.max(1, Math.ceil(b.duration * 100)))); return p; };
 const dizDb = (v) => (v > 0 ? '+' : '') + String(Math.round(v * 10) / 10).replace('.', ',') + ' dB' + (v > 0 ? ` (${String(Math.round(10 ** (v / 20) * (v < 20 ? 10 : 1)) / (v < 20 ? 10 : 1)).replace('.', ',')}x)` : '');
@@ -75,7 +75,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
     h('div', btn('Pôr música', { ic: 'plus', kind: 'mini', title: 'Um áudio do seu PC, a partir da agulha', onclick: () => escolhe.click() }), escolhe),
     h('div.ed-fim', volume((v) => { if (M.alto && !gerando) M.alto.gain.value = v; }), h('label.volume', 'Zoom', zoomer), btn('Tela cheia', { kind: 'mini', key: 'F', onclick: () => telaCheia(quadro) })));
   const el = h('dialog.catalogo.editor', { 'aria-label': 'Editor de vídeo' },
-    h('header.ed-topo', btn('Voltar', { ic: 'arrow-left', kind: 'preto', onclick: () => el.close() }), h('h1', d.title), h('span.ed-salvo'), h('div', bVolta, bRefaz, btn('Atalhos', { kind: 'mini', key: '?', onclick: () => atalhos() }), enviar && btn('Mandar pra sala', { ic: 'upload', title: 'A galera recebe seus cortes e volumes e pode baixar o vídeo editado', onclick: () => enviar(ed) }), bGerar)),
+    h('header.ed-topo', btn('Voltar', { ic: 'arrow-left', kind: 'preto', onclick: () => el.close() }), h('h1', d.title), h('span.ed-salvo'), h('div', bVolta, bRefaz, btn('Atalhos', { kind: 'mini so-pc', key: '?', onclick: () => atalhos() }), enviar && btn('Mandar pra sala', { ic: 'upload', title: 'A galera recebe seus cortes e volumes e pode baixar o vídeo editado', onclick: () => enviar(ed) }), bGerar)),
     h('div.ed-meio', h('div.ed-visor', quadro), lado), teclas, linha, cobre);
 
   // ---------- tempo ----------

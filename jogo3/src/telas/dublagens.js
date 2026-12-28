@@ -1,3 +1,4 @@
+import { APARELHO } from '../celular.js';
 import { baixarVideo } from '../comprimir.js';
 import { h, btn, put, toast, modal, perguntar, fmtSize, icon } from '../ui.js';
 import { dubs, packs } from '../banco.js';
@@ -14,7 +15,7 @@ async function regravar(d) {
   const l = await packs.list(); let item = d.item;
   if (!item) for (const m of l) { const c = m.scenes.find((x) => x.title === d.title); if (c) { item = sala.itemDe(m, c); break; } }
   const tem = item && l.some((m) => m.key === item.key); if (!item || (!tem && !item.gb)) return toast('Essa cena não está mais no seu navegador. Baixe ela de novo em Cenas.', 'erro');
-  const j = modal('Regravar ' + d.title, [h('p', tem ? 'A cena já está no seu PC, é só começar. O vídeo antigo continua guardado.' : 'A cena foi apagada do navegador, então vai baixar de novo.'), h('div.acoes',
+  const j = modal('Regravar ' + d.title, [h('p', tem ? `A cena já está no seu ${APARELHO}, é só começar. O vídeo antigo continua guardado.` : 'A cena foi apagada do navegador, então vai baixar de novo.'), h('div.acoes',
     btn('Com a galera', { ic: 'play', kind: 'prim', onclick: () => { j.close(); comNome(async () => { await criarSala(); if (sala.ativa && sala.codigo) sala.passar(item); }); } }), btn('Sozinho', { onclick: () => { j.close(); comNome(async () => { await acordar(); sala.solo(); sala.passar(item); ir('sala'); }); } }))]);
 }
 export function dublagens() {

@@ -9,6 +9,8 @@ Crie a sala e mande o convite. Não existe servidor do jogo: o PeerJS (gratuito)
 
 Para rodar no seu PC, abra `jogar.bat` (precisa do Node.js) e deixe a janela preta aberta. O jogo abre em http://localhost:5174, e esse endereço só funciona no seu PC.
 
+No celular o jogo tem um visual próprio (`celular.css`): navegação embaixo, botões de gravar fixos e, com a cena tocando, virar o aparelho abre o vídeo na tela toda.
+
 ## Como funciona
 1. **Sala**: o dono escolhe a cena em Cenas e ela baixa sozinha pra todo mundo. Antes de baixar já dá pra ver as vozes e quantas falas cada uma tem. Na sala, clicar numa cena pergunta antes e põe ela como próxima. Qualquer um pode pedir uma cena ou pedir pra trocar a de agora, e o pedido abre na tela do dono. Dá pra filtrar por número de pessoas, e com 4 ou mais na sala o filtro liga sozinho. O canto da tela mostra quanto falta pra cada pessoa. O download pode ser cancelado, e o código no topo copia o convite em qualquer tela.
 2. **Papéis**: cada um clica nos seus, ou o dono usa Distribuir (completa os vazios) e Aleatório (sorteia tudo). Um personagem é de uma pessoa só, e papel vazio fica com a voz original.

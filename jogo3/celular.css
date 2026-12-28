@@ -1,0 +1,136 @@
+/* Dublaí no celular. Tudo aqui dentro só vale em tela estreita ou celular deitado: o PC usa só o estilo.css. */
+@media(max-width:760px){
+:root{--pe:env(safe-area-inset-bottom,0px);--teto:env(safe-area-inset-top,0px);--barra:calc(62px + var(--pe))}
+html{-webkit-text-size-adjust:100%}
+body{min-height:100dvh;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,summary,label,.moldura{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}
+:focus-visible{outline-width:2px}
+.so-pc.so-pc{display:none}.so-cel.so-cel{display:inline-flex}.btn kbd,.rec kbd{display:none}
+#tela>main{padding:4px 16px calc(24px + var(--pe))}.livre #tela>main{padding-bottom:calc(var(--barra) + 28px)}
+.btn:active:not(:disabled){transform:scale(.97)}
+
+/* topo de uma linha só */
+#topo{flex-wrap:wrap;gap:0 8px;min-height:0;padding:calc(8px + var(--teto)) 16px 0;margin-bottom:10px;border:0;z-index:50}
+.marca{font-size:23px;min-height:44px}.topo-fim{flex-wrap:nowrap;gap:6px;min-width:0}.topo-fim .btn{min-height:40px;padding:0 12px}.perfil{display:grid;place-items:center;min-width:44px;min-height:44px}.perfil .avatar{width:38px;height:38px}
+.topo-fim .cod{font-size:15px}.topo-fim .cod span{font-size:0}.topo-fim .cod span::after{content:"Convidar";font-size:15px}
+.topo-fim .voz span{display:none}
+/* etapas da sala: uma barra que vai enchendo */
+#topo .passos{order:3;width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;overflow:visible;padding-top:2px}
+#topo .passos li{min-height:0;box-shadow:none;border-radius:0}#topo .passos button{width:100%;min-height:38px;padding:0;font-size:14px;text-align:center;border-top:3px solid #2c2c32}#topo .passos .foi button{border-color:#8a2413}#topo .passos .agora button{border-color:var(--acento)}
+/* navegação embaixo, no alcance do dedão */
+#topo nav{position:fixed;left:0;right:0;bottom:0;width:auto;height:var(--barra);padding:0 6px var(--pe);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#121215;border-top:1px solid var(--linha);overflow:visible}
+#topo nav button{flex-direction:column;justify-content:center;gap:5px;padding:0;min-height:61px;font-size:12px;line-height:1;color:#a3a3ad}#topo nav [aria-current]{color:#fff;box-shadow:none}#topo nav [aria-current] i{color:var(--acento)}
+.volta-sala{left:16px;right:16px;bottom:calc(var(--barra) + 12px);min-height:52px}body:has(.volta-sala:not([hidden])) #tela>main{padding-bottom:calc(var(--barra) + 96px)}
+.menu-sala{display:grid;gap:8px}.menu-sala .btn{justify-content:flex-start;gap:14px;min-height:54px;font-size:17px;background:#26262b}.menu-sala .btn:last-child{background:none;color:#ffb3a8}
+/* avisos em cima, longe dos botões */
+.toasts{inset:calc(10px + var(--teto)) 12px auto 12px;width:auto;justify-items:stretch}.avisos{justify-items:stretch}.toast{padding:12px 14px;font-size:15px;line-height:1.25;box-shadow:0 8px 30px #000a}.bandeja>div{max-height:30dvh}
+
+/* janelas sobem de baixo */
+.modal.modal.modal{width:100%;max-width:none;margin:auto 0 0;max-height:calc(100dvh - 28px - var(--teto));border-radius:20px 20px 0 0;overflow:hidden auto;overscroll-behavior:contain}
+@media(prefers-reduced-motion:no-preference){.modal[open]{animation:sobe .24s cubic-bezier(.2,.9,.3,1)}.modal[open]::backdrop{animation:surge .2s}}
+.modal header{position:sticky;top:0;z-index:5;background:#17171a;padding:14px 8px 10px 18px}.modal.com-ficha header{background:none}.modal header h2{font-size:21px}.modal header .btn{min-width:46px;padding:0}
+.modal-body{padding:16px 18px calc(20px + var(--pe))}.modal-body .acoes>.btn{flex:1 1 auto;min-height:50px}.modal.fixa .modal-body{height:calc(100dvh - 100px - var(--teto))}.ficha .capa-perfil{margin-inline:-18px}
+.modal .abas{width:auto;max-width:none;margin-inline:-18px;border-radius:0;padding:4px 14px;scrollbar-width:none}.modal .abas button{min-height:42px}
+.cenas{max-height:none}.detalhe footer{justify-content:stretch}.detalhe footer .btn{flex:1}
+.perfil-dados .bocas{grid-template-columns:repeat(5,1fr)}.cores button{height:38px}.capa-perfil{height:120px}.perfil-aba .rosto{width:140px}.por-foto{padding:12px}.por-foto strong{font-size:18px}.por-foto .avatar{width:64px;height:64px}
+input[type=range]{height:32px}.chave{min-height:44px}.chave input{width:24px;height:24px}
+
+/* início */
+#tela>.casa.casa{padding:0 0 calc(var(--barra) + 28px);margin-top:calc(-62px - var(--teto))}
+.heroi{min-height:min(76dvh,640px);padding:120px 16px 66px}.fundo::after{background:linear-gradient(#0c0c0ecc,#0c0c0e00 24%,#0c0c0e33 40%,#0c0c0ee6 72%,#0c0c0e)}.fundo img{height:72%}
+.chamada{gap:14px}.chamada .justa{--alt:66}.chamada p{font-size:17px;line-height:1.35}.chamada .acoes{gap:10px}.chamada .acoes>.btn{flex:1 1 100%;min-height:56px}.chamada .acoes>.ghost{min-height:44px;color:#dcdce2}.chamada form{height:56px}.codigo{padding:0 18px!important;text-align:left}.chamada form .btn{min-height:56px;border-left:1px solid #ffffff2e;border-radius:0}
+.voz-viva{height:112px;margin-top:-34px}.gente .avatar{width:70px;height:70px}
+.alta,.faixa-criar{margin:32px 16px 0}.alta h2,.faixa-criar h2{font-size:23px}
+/* em alta vira prateleira: passa o dedo pro lado */
+.alta-lista{display:flex;gap:12px;overflow-x:auto;margin-inline:-16px;padding:0 16px 6px;scroll-snap-type:x proximity;scroll-padding:16px;scrollbar-width:none}.alta-lista>*{flex:0 0 62vw;max-width:270px;scroll-snap-align:start}
+.faixa-criar{padding-top:26px;gap:16px}.faixa-criar .btn{width:100%}
+
+/* cenas */
+.bib-topo{gap:10px;margin-bottom:12px}.bib-topo h1{width:auto;flex:1;font-size:27px}.bib-topo .abas button{padding:0 11px;font-size:15px}.bib-topo .busca{flex:1 1 100%;min-width:0}.bib-topo>.btn{flex:1;padding:0 10px}
+.filtros,.filtros .chips{scrollbar-width:none}.filtros{gap:8px;margin-bottom:16px;flex-wrap:wrap}.filtros .chips{margin-inline:-16px;padding:0 16px;width:calc(100% + 32px)}.chips button{min-height:42px}
+.filtros select{flex:1 1 40%;min-width:0;padding-left:12px!important;padding-right:32px!important;background-position:right 12px center!important;text-overflow:ellipsis}.filtros select:first-of-type{flex-basis:100%}
+.grade{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}.frente strong{font-size:15px}.frente>span{font-size:13px;flex-wrap:wrap;gap:2px 8px}article.carta{grid-column:1/-1}article.carta .acoes{gap:6px}article.carta .acoes .btn{flex:1;padding:0 8px;min-height:44px}
+.catalogo>main{padding:calc(68px + var(--teto)) 16px calc(24px + var(--pe))}.catalogo .fecha{left:0;right:0;top:0;padding:var(--teto) 16px 0;min-height:calc(56px + var(--teto));justify-content:flex-start;border-radius:0;border-bottom:1px solid var(--linha);background:#0c0c0e}.trocando{position:static;translate:none;max-width:none;white-space:normal;border-radius:0;margin:calc(56px + var(--teto)) 0 0;font-size:15px}.trocando~main{padding-top:16px}
+.vazio:not(.cartaz){padding:20px 0;font-size:17px}
+/* criar */
+.criar{grid-template-columns:minmax(0,1fr)}.titulo{gap:8px}.titulo h1{width:100%;font-size:27px}.titulo p{flex:1 1 100%;min-width:0;font-size:15px}.gaveta{padding:22px 18px}.gaveta strong{font-size:23px}.criar .filtros .chips{flex:none}.criar .busca input{padding-left:14px!important}.passando{flex-wrap:wrap}.ilha .acoes>.btn{flex:1 1 auto}
+
+/* sala: convite, cena, galera, na ordem em que se usa */
+.lobby.lobby{display:flex;flex-wrap:wrap;gap:12px;padding-bottom:calc(98px + var(--pe))}.lobby>*{width:100%}.lobby .galera{display:contents}
+.convite{order:0;width:100%;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:center;padding:10px 12px 10px 16px}.convite>span:first-child{font-size:13px}.convite .justa{--alt:34;grid-column:1}.convite .btn{grid-column:2;grid-row:1/3;min-height:48px;padding:0 14px}
+.lobby>.cartaz{order:1;min-height:0;border-radius:16px}.cartaz-info{padding:120px 14px 14px;gap:12px}.cartaz>img{height:240px;-webkit-mask:linear-gradient(#000 45%,#0000);mask:linear-gradient(#000 45%,#0000)}.cartaz-info{background:linear-gradient(#0000,#131316 190px)}.cartaz .justa{--alt:44}.cartaz.vazio{padding:22px 14px 14px;gap:16px}.cartaz.vazio>*{width:100%}
+.lobby .galera ul{order:2;width:100%;gap:6px;margin-top:6px}.lobby .galera li{background:var(--mesa);border-radius:12px;padding:9px 10px;gap:11px}.lobby .galera li.vago{background:none;min-height:0;padding:6px 2px}.galera li .link{min-height:34px;padding:0;color:#d6d6dc}.galera li .btn.mini.mini{min-width:44px;min-height:44px}
+.galera>.btn{order:3;flex:1 1 40%;width:auto;padding:0 8px}.lobby>.fila{order:4;margin-top:8px}
+/* modos: só o escolhido explica o que é */
+.modos{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense;gap:7px}.modos.um{grid-template-columns:minmax(0,1fr)}.modos>*{grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;gap:3px 10px;min-height:50px;padding:9px 11px}.modos b{font-size:15px}.modos small{grid-column:1/-1;font-size:14px}.modos svg{width:19px;height:19px}.modos button[aria-pressed=false]:not(.trava) small{display:none}.modos .trava small{font-size:12px}.modos [aria-pressed=true]{grid-column:1/-1}
+.cartaz .acoes>.btn{flex:1 1 30%}.rebobina .carrega{width:100%}.rebobina{gap:10px}
+/* o botão de seguir em frente mora embaixo da tela */
+.lobby .cartaz .acoes>.prim.grande,.papeis aside>.prim.grande{position:fixed;left:16px;right:16px;bottom:calc(14px + var(--pe));z-index:20;width:auto;min-height:58px;box-shadow:0 0 0 1px #0004,0 8px 30px #000}.lobby .cartaz .acoes>.prim.grande:disabled,.papeis aside>.prim.grande:disabled{opacity:1;background:#3a1a14!important;color:#ffffff80}
+.lobby::after,.papeis::after{content:"";position:fixed;z-index:15;inset:auto 0 0;height:calc(104px + var(--pe));background:linear-gradient(#0c0c0e00,#0c0c0e 62%);pointer-events:none}
+.papeis.papeis{display:flex;flex-direction:column;gap:16px;padding-bottom:calc(98px + var(--pe))}.papeis .titulo .acoes{width:100%}.papeis .titulo .acoes .btn{flex:1}
+.elenco{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.papel{padding:6px;border-radius:12px}.papel .foto{aspect-ratio:4/3}.papel .etiqueta{flex-direction:column;gap:3px;padding:9px 5px 4px}.papel strong{font-size:17px}.papel small{font-size:13px}.atores{padding:4px 5px 5px}
+.papeis .pessoas{grid-template-columns:repeat(2,minmax(0,1fr))}.pessoa{min-width:0}.pessoas .pessoa{padding:6px;gap:9px}.pessoa b{font-size:15px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pessoas small{font-size:12px}
+
+/* gravar: vídeo de ponta a ponta e os botões presos embaixo */
+.gravar.gravar{display:flex;flex-direction:column;gap:14px;padding-bottom:calc(176px + var(--pe))}.gravar:has(.espera){padding-bottom:calc(24px + var(--pe))}.escuro #topo{margin-bottom:2px}
+.gravar .cabine{order:-1;gap:10px;width:100%}.gravar .tira{order:0;margin:0 -16px;padding:2px 16px 4px;scrollbar-width:none}.gravar .tira button{flex:0 0 150px;padding:8px 10px}.gravar .turma{order:2}.gravar .lado-voz{order:3}
+.gravar .rotulo.rotulo{display:grid;grid-template-columns:44px minmax(0,auto) 44px minmax(0,1fr);gap:0 4px;width:100%}.gravar .rotulo .pagina{display:contents}.gravar .rotulo .pagina .btn{grid-row:1/3;min-height:44px;padding:0;background:var(--mesa)}.gravar .rotulo .pagina .btn:first-child{grid-column:1}.gravar .rotulo .pagina .btn:last-child{grid-column:3}
+.gravar .rotulo .quem{grid-column:2;grid-row:1;font-size:18px;text-align:center;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:end}.gravar .pagina>span{grid-column:2;grid-row:2;text-align:center;font-size:13px;padding:0 6px}.gravar .voz-chip{grid-column:4;grid-row:1/3;justify-self:end;max-width:100%}.gravar .voz-chip .btn{min-height:44px;padding:0 12px}.gravar .traduz{grid-column:1/-1;grid-row:3;justify-self:center}
+.gravar .moldura.moldura,.palanque .moldura.moldura:not(:fullscreen),.linha-fone .moldura.moldura{width:100vw;max-width:none;margin-inline:-16px;border-radius:0}.gravar .moldura.rec{outline-offset:-4px;z-index:1}.moldura>.osd{font-size:19px;left:12px;top:9px}.moldura>.direita{left:auto;right:12px}
+.gravar .fala.fala{font-size:22px;min-height:54px;width:100%}.gravar .fala.longa{font-size:18px}.gravar .onda{width:100%;height:50px}
+.gravar .controles.controles{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:8px;padding:10px 12px calc(12px + var(--pe));background:#121215;border-top:1px solid var(--linha)}
+.gravar .controles .btn:not(.segue),.gravar .controles .rec.rec{order:0;width:auto;min-width:0;min-height:72px;flex-direction:column;gap:7px;padding:4px;font-size:14px;line-height:1.1;text-align:center;white-space:normal}.gravar .controles .rec.rec{font-size:17px;border-radius:14px}.gravar .controles .btn:not(.segue) svg{width:21px;height:21px}.gravar .controles .bola{width:24px;height:24px}
+.gravar .controles .segue.segue{order:4;grid-column:1/-1;width:100%;min-height:52px}.gravar .controles .segue:disabled{opacity:1;background:#1e1e22!important;color:#77777f}
+.gravar .controles2{width:100%;justify-content:space-between}.controles2 .medidor{flex:1}.gravar .controles2 .medidor span{width:auto;flex:1;max-width:180px}
+.pulou{left:8px;right:8px;bottom:8px;padding:8px 10px;gap:6px 10px;font-size:14px}.pulou .chips button{min-height:36px}
+.turma{grid-template-columns:minmax(0,1fr)}.gravar .turma .discord{margin-top:2px}
+/* efeitos da voz abrem por cima, em vez de sumir no fim da página */
+.gravar .lado-voz{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:62dvh;border-radius:20px 20px 0 0;padding:0 16px calc(16px + var(--pe));background:#1b1b1f;box-shadow:0 0 0 1px #ffffff1f,0 -20px 60px #000c;overscroll-behavior:contain}.lado-voz header{position:sticky;top:0;z-index:2;background:#1b1b1f;padding:10px 0}.lado-voz header .btn{min-width:46px;min-height:44px}
+.espera{min-height:0;gap:14px;padding-top:14px}.espera>.avatar{width:104px;height:104px}.espera .acoes{width:100%}.espera .acoes .btn{flex:1 1 100%;min-height:52px}.espera-tela{min-height:60dvh}
+.topo-avulsa{padding:calc(8px + var(--teto)) 16px 10px;gap:6px}.topo-avulsa p{font-size:14px;color:var(--suave)}.avulsa .gravar.gravar{margin-top:0;padding-inline:16px}
+
+/* assistir */
+.assistir.assistir{display:flex;flex-direction:column;gap:22px}.cinema.cinema{display:flex;flex-direction:column;gap:12px;width:100%}.cinema>.palanque:not(:fullscreen),.cinema>.player:not(:fullscreen){display:contents}
+.cinema .moldura:not(:fullscreen){order:0}.cinema>.legenda-baixo{order:1;height:auto;min-height:2.5em;font-size:18px}.cinema>:is(.palanque,.player)>:not(.moldura){order:2;width:100%}.cinema>.fim{order:3;width:100%}
+.cinema>.player:not(:fullscreen) .moldura{width:100vw;max-width:none;margin-inline:-16px;border-radius:0}
+.play-grande{width:72px;height:72px}
+.palanque:not(:fullscreen) .sob,.player:not(:fullscreen) .teclas{gap:10px 6px}.sob .teclas{gap:6px}.sob .teclas .btn,.player .teclas .btn{min-height:48px;min-width:46px;padding:0 10px}.sob .teclas .prim,.player .teclas .prim{min-width:64px}.sob>.tempo,.sob>.osd,.player .teclas>.osd{font-size:14px;margin:0 0 0 4px;white-space:nowrap}
+.sob .volume,.player .volume{margin-left:auto}.volume input{display:none}.volume .btn{min-width:44px;min-height:48px;padding:0}.sob>.btn{min-width:46px;min-height:48px;padding:0}.palanque:not(:fullscreen) .sob .exporta{order:5;width:100%;margin:0}.palanque:not(:fullscreen) .sob .abas{order:6}.sob .abas:empty{display:none}
+.exporta .chave{background:var(--mesa);border-radius:10px;padding:0 13px;min-height:42px;font-size:15px}.exporta .chave input{width:19px;height:19px}
+.sem-cheia .btn[title^="Tela cheia"]{display:none}
+.fim{gap:24px}.baixa .btn{width:100%;min-height:52px}.depois .acoes.acoes{display:grid;grid-template-columns:1fr 1fr;gap:8px}.depois .acoes .btn{padding:6px 10px;min-height:54px;line-height:1.15;font-size:15px}.depois .acoes .btn:first-child{grid-column:1/-1}
+.assistir .turma{grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.assistir .turma .fila{grid-column:1/-1}.assistir .pessoa small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.assistir .pessoa .avatar{width:38px;height:38px}
+.urna{padding:14px}.cedulas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.cedulas .avatar{max-width:100%;height:auto}
+
+/* papagaio: a galera vira uma fileira de rostos, sem tampar a cena */
+#tela>main.papagaio{padding:0}.estudio.estudio{height:calc(100dvh - 104px - var(--teto));border-radius:0}.cenario .turma.turma{top:10px;left:10px;right:auto;width:auto;max-width:calc(100% - 128px);display:flex;flex-wrap:wrap;gap:6px}
+.cenario .pessoa{position:relative;padding:0;background:none;gap:0}.cenario .pessoa>div,.cenario .turma .discord{display:none}.cenario .pessoa .avatar{width:38px;height:38px;box-shadow:0 2px 10px #0008}.cenario .pts:empty{display:none}.cenario .pts{position:absolute;right:-4px;bottom:-5px;font-size:12px;line-height:1;background:#fff;color:#0c0c0e;border-radius:6px;padding:2px 5px}
+.estudio .vez{top:10px;right:10px}.estudio .vez>span{font-size:14px;padding:7px 10px;border-radius:8px}.cenario>.osd{font-size:20px;left:12px;bottom:10px}
+.pe-estudio.pe-estudio{padding:10px 14px calc(12px + var(--pe));gap:8px}.papa-topo li{padding:4px 7px}.pe-estudio .fala{font-size:18px}.pe-estudio .acoes{width:100%}.pe-estudio .acoes .btn{flex:1 1 auto;min-height:52px}.linha-pe{gap:8px;width:100%}
+.degraus{gap:6px;width:100%}.degraus>div{flex:1;min-width:0;padding-inline:6px}.degraus .avatar{width:100%;max-width:84px;height:auto}.podio .acoes .btn{flex:1 1 40%}
+/* telefone sem fio */
+.linha-fone .acoes{width:100%}.linha-fone .acoes .btn{flex:1 1 40%;min-height:54px}.linha-fone .rec:not(.moldura){flex:1 1 100%;min-width:0}.telefone .turma{grid-template-columns:repeat(2,minmax(0,1fr))}.telefone .turma>:not(.pessoa){grid-column:1/-1}.elo{width:88px}
+
+/* editor: vídeo, botões e linha do tempo juntos; os ajustes ficam embaixo */
+.editor[open]{display:flex!important;flex-direction:column;overflow:hidden auto}.editor>*{flex:none}.ed-meio{display:contents!important}.ed-topo{order:0;position:sticky;top:0;z-index:9;background:#0c0c0e;padding:calc(8px + var(--teto)) 12px 8px;gap:8px}.ed-topo h1{font-size:16px}.ed-salvo{display:none}.ed-topo>div{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ed-topo>div .btn{flex:1 0 auto;padding:0 12px;min-height:42px}.ed-topo>div .prim{order:-1}
+.ed-visor{order:1;flex:none;display:block;container-type:normal;padding:0;background:#000}.ed-visor .moldura.moldura{border-radius:0;max-height:36dvh;width:min(100%,calc(36dvh*16/9));margin:auto}.ed-teclas{order:2;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ed-teclas>div{flex:none;flex-wrap:nowrap!important}.ed-teclas .btn{min-height:44px}.ed-tempo{min-width:0;font-size:16px}.ed-teclas label.volume input{display:block;width:120px}
+.ed-tempoz{order:3;max-height:42dvh}.ed-cab{width:112px;padding:5px 7px;font-size:12px}.ed-cab b{font-size:13px}.ed-cab div{gap:3px}.ed-cab button{padding:5px 5px;font-size:11px;white-space:nowrap}.ed-cab input{height:20px;min-width:0}.alca{width:16px}
+.ed-lado{order:4;max-height:none;padding:16px 16px calc(24px + var(--pe))}.ed-lado .acoes .btn{flex:1 1 auto;min-height:46px}
+}
+@media(max-width:760px) and (max-height:700px){
+.gravar .controles .btn:not(.segue),.gravar .controles .rec.rec{min-height:60px;gap:4px}.gravar .controles .segue.segue{min-height:46px}.gravar .controles.controles{padding-top:8px;padding-bottom:calc(8px + var(--pe))}.gravar .cabine{gap:7px}.gravar .fala.fala{font-size:19px;min-height:44px}.gravar .fala.longa{font-size:16px}.gravar .onda{height:42px}.gravar.gravar{padding-bottom:calc(150px + var(--pe))}
+}
+@media(max-width:380px){.sob .teclas .btn,.player .teclas .btn{min-width:40px;padding:0 8px}.sob .teclas .prim,.player .teclas .prim{min-width:54px}.palanque:not(:fullscreen) .sob,.sob .teclas{column-gap:4px}.sob .volume .btn,.sob>.btn{min-width:40px}
+}@media(max-width:380px){.modos>*{padding-inline:8px}.modos b{font-size:14px}.sob>.tempo,.sob>.osd{font-size:12px}.topo-fim .btn{padding:0 9px}}
+@keyframes sobe{from{transform:translateY(40px);opacity:0}}@keyframes surge{from{opacity:0}}
+
+/* celular deitado: o vídeo ocupa a altura e os botões ficam do lado */
+@media(max-height:500px) and (orientation:landscape) and (pointer:coarse){
+.topo-fim .so-pc.so-pc{display:none}.topo-fim .so-cel.so-cel{display:inline-flex}.btn kbd,.rec kbd{display:none}.escuro #topo{padding-block:4px;min-height:0;margin-bottom:6px;flex-wrap:nowrap}.escuro #topo .passos{order:0;width:auto}.escuro #topo .topo-fim{flex-wrap:nowrap}
+.gravar.gravar{display:flex;flex-direction:column;gap:12px;padding-bottom:20px}.gravar .cabine:not(:has(.espera)){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr;gap:6px 14px;align-items:start;order:-1;padding:0}.gravar .cabine>*{grid-column:2}.gravar .cabine>.moldura.moldura{margin:0;border-radius:10px;grid-column:1;grid-row:1/7;width:min(100%,calc((100dvh - 76px)*16/9));min-width:0;position:sticky;top:8px}
+.gravar .rotulo.rotulo{width:100%;min-width:0;gap:4px 8px}.gravar .rotulo .quem{font-size:17px}.gravar .fala.fala{font-size:17px;min-height:38px}.gravar .fala.longa{font-size:15px}.gravar .onda{height:36px;width:100%}.gravar .controles.controles{position:static;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0;border:0;background:none}.gravar .controles .btn:not(.segue),.gravar .controles .rec.rec{flex-direction:row}.gravar .controles .bola{width:16px;height:16px}.gravar .controles .btn.btn,.gravar .controles .rec.rec{width:auto;min-width:0;min-height:42px;padding:0 8px;font-size:15px}.gravar .controles .rec.rec{order:-1;grid-column:1/-1}.gravar .controles .segue.segue{grid-column:1/-1}.moldura>.osd{font-size:17px}
+/* virou o celular com a cena tocando: tela cheia sozinha, até no iPhone. Tocou no vídeo, pausa e os botões voltam. */
+.assistir.rodando .palanque.tocando .moldura.moldura,.player.tocando .moldura.moldura{position:fixed;inset:0;z-index:90;width:100vw;height:100dvh;max-height:none;aspect-ratio:auto;border-radius:0;margin:0;background:#000}.assistir.rodando .palanque.tocando .palco,.player.tocando video{width:100%;height:100%;object-fit:contain}
+.assistir.rodando .palanque.tocando .legenda:not(:empty){display:block;position:absolute;left:10%;right:10%;bottom:4%;text-align:center;font-size:20px;font-weight:750;-webkit-text-stroke:5px #000;paint-order:stroke fill;line-height:1.2;pointer-events:none}
+.modal.modal{max-height:100dvh}
+}

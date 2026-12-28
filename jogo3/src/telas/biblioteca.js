@@ -1,3 +1,4 @@
+import { APARELHO } from '../celular.js';
 import { h, btn, aoChegar, icon, toast, modal, put, fmtSize, plural, saveFile, perguntar, trazer } from '../ui.js';
 import { CATEGORIAS, ORDENS, IDIOMAS, listar, pesquisar, arquivos, sortear } from '../gamebanana.js';
 import { baixarMod, importarArquivo, espiar } from '../mods.js';
@@ -32,7 +33,7 @@ let pendente = null; // cena clicada na tela inicial
 export const verMod = (m) => { pendente = m; ir('biblioteca'); };
 
 const vozes = (c) => `${plural(c.papeis, 'voz', 'vozes')}, ${plural(c.falas, 'fala', 'falas')}${c.tipo === 'falas' ? ', sem vídeo' : ''}`;
-const avisoGrande = (t) => perguntar('Essa cena é das grandes', `São ${fmtSize(t)}. Vai demorar mais, e quem estiver na sala também precisa baixar e ter esse espaço livre no PC. Dá pra ir fazendo outra coisa enquanto baixa.`, 'Baixar mesmo assim', 'Escolher outra');
+const avisoGrande = (t) => perguntar('Essa cena é das grandes', `São ${fmtSize(t)}. Vai demorar mais, e quem estiver na sala também precisa baixar e ter esse espaço livre no ${APARELHO}. Dá pra ir fazendo outra coisa enquanto baixa.`, 'Baixar mesmo assim', 'Escolher outra');
 // Lista de cenas de um mod. Funciona até antes de baixar: a sala baixa pra todo mundo ao mesmo tempo.
 function cenas(meta, ao) {
   let escolhida = meta.scenes[0]; const s = sala.estado, livre = s && (jaVale || !OCUPADA.includes(s.fase)), elenco = h('div.vozes'), direto = sala.anfitriao || s?.regras.filaLivre;
@@ -193,7 +194,7 @@ export function biblioteca() {
   const resumo = (x) => x.scenes.length === 1 ? vozes(x.scenes[0]) : plural(x.scenes.length, 'cena', 'cenas');
 
   const tela = h('main.biblioteca',
-    h('div.bib-topo', h('h1', 'Cenas'), abas, campo, btn('Cena surpresa', { kind: 'prim', onclick: surpresa }), btn('Criar cena', { ic: 'plus', onclick: () => { if (sala.ativa) return toast('Saia da sala pra criar uma cena'); ir('criar'); } }), btn('Importar', { ic: 'upload', title: 'Importar .zip, .rar ou .7z', onclick: () => arq.click() }), arq), filtros, grade, pe);
+    h('div.bib-topo', h('h1', 'Cenas'), abas, campo, btn('Cena surpresa', { kind: 'prim', onclick: surpresa }), btn('Criar cena', { ic: 'plus', kind: 'so-pc', onclick: () => { if (sala.ativa) return toast('Saia da sala pra criar uma cena'); ir('criar'); } }), btn('Importar', { ic: 'upload', title: 'Importar .zip, .rar ou .7z', onclick: () => arq.click() }), arq), filtros, grade, pe);
   tela.addEventListener('dragover', (e) => { e.preventDefault(); tela.classList.add('solta'); });
   tela.addEventListener('dragleave', (e) => { if (!tela.contains(e.relatedTarget)) tela.classList.remove('solta'); });
   tela.addEventListener('drop', (e) => { e.preventDefault(); tela.classList.remove('solta'); receber(e.dataTransfer.files[0]); });

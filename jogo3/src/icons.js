@@ -1,5 +1,6 @@
 // Só os símbolos que um videocassete teria, desenhados à mão em blocos cheios.
 export const ICONS = {
+  casa: '<path d="M12 2 1 11h3v11h6v-7h4v7h6V11h3z"/>', fita: '<path fill-rule="evenodd" d="M1 4h22v16H1zM5 9v6h5V9zM14 9v6h5V9z"/>', claquete: '<path d="M1 3l20-1 .3 4-20 1zM2 9h20v13H2z"/>', menu: '<path d="M2 4h20v4H2zM2 10h20v4H2zM2 16h20v4H2z"/>',
   microfone: '<path d="M8 1h8v13H8zM4 10h2.500v6.500h11V10H20v9h-6.700v2H17v2H7v-2h3.700v-2H4z"/>', balao: '<path fill-rule="evenodd" d="M2 3h20v14H12l-6 5v-5H2zM6 8.500v3h3v-3zM10.500 8.500v3h3v-3zM15 8.500v3h3v-3z"/>',
   embaralhar: '<path d="M2 5h6l7 10h2v-3l6 5-6 5v-3h-4L6 9H2zM17 2l6 5-6 5V9h-2l-1.500 2-2.500-3.500L13 5h4zM2 15h4l1.500-2 2.500 3.500L8 19H2z"/>', telefone: '<path d="M2 4h6l2 6-3 2c1 2.500 2.500 4 5 5l2-3 6 2v6h-3C9 22 2 15 2 7z"/>',
   repetir: '<path d="M4 4h12V1l7 5-7 5V8H8v4H4zM20 20H8v3l-7-5 7-5v3h8v-4h4z"/>',

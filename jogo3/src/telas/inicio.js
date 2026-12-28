@@ -1,3 +1,4 @@
+import { APARELHO } from '../celular.js';
 import { h, btn, put, toast, justa, avatar } from '../ui.js';
 import { ondaViva } from '../onda.js';
 import { ajustes } from '../ajustes.js';
@@ -53,7 +54,7 @@ export function inicio() {
       sala.ativa ? h('div.acoes', btn('Voltar pra sala', { ic: 'arrow-left', kind: 'prim grande', onclick: () => ir('sala') })) : h('div.acoes', h('button.btn.prim.grande', { onclick: (e) => criarSala(e.currentTarget) }, 'Criar sala'), h('form', { onsubmit: (e) => { e.preventDefault(); entrarSala(cod.value, bEntrar); } }, cod, bEntrar), btn('Dublar sozinho', { kind: 'ghost grande', onclick: () => comNome(async () => { await acordar(); sala.solo(); ir('sala'); }) }))), credito),
     h('section.voz-viva', ondaViva(() => ({ x: (quem + .5) / gente.length, nivel })), palco),
     h('section.alta', h('header', h('h2', 'Em alta'), h('button', { onclick: () => ir('biblioteca') }, total)), alta),
-    h('section.faixa-criar', h('div', h('h2', 'Traga a sua própria cena'), h('p', 'Corte um vídeo do seu PC ou um desenho antigo do Internet Archive, marque quem fala e chame a galera.')), btn('Criar cena', { kind: 'grande', onclick: () => ir('criar') })));
+    h('section.faixa-criar', h('div', h('h2', 'Traga a sua própria cena'), h('p', `Corte um vídeo do seu ${APARELHO} ou um desenho antigo do Internet Archive, marque quem fala e chame a galera.`)), btn('Criar cena', { kind: 'grande', onclick: () => ir('criar') })));
   tela.sair = () => { clearInterval(conversa); clearInterval(giro); };
   return tela;
 }

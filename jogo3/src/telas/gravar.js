@@ -1,3 +1,4 @@
+import { celular } from '../celular.js';
 import { h, btn, icon, avatar, toast, put, fmtTime, perguntar } from '../ui.js';
 import { ajustes, salvar, contar, vozDe, guardarVozDe } from '../ajustes.js';
 import { mic, Mistura, acordar, bufferDoTake, picosDe, limparAjuste, limparFx, dizerVoz, permissaoMic } from '../audio.js';
@@ -89,7 +90,7 @@ export function telaGravar({ volta } = {}) {
     if (!temTradutor) return toast('A tradução só funciona no Chrome do PC, atualizado.', 'erro');
     if (ajustes.traduzir && !trad) salvar({ traduzir: false }); else { salvar({ traduzir: true }); trad = 'Traduzindo…'; traduzir(); } pessoas(); botaoTrad(); pintar();
   } });
-  function botaoTrad() { bTrad.hidden = inventa || emPt || !linhas.some((l) => l.caption); bTrad.disabled = /^(Traduzindo|Baixando)/.test(trad); put(bTrad, h('span', trad || (ajustes.traduzir && temTradutor ? 'Ver no original' : 'Traduzir'))); }
+  function botaoTrad() { bTrad.hidden = inventa || celular && !temTradutor || emPt || !linhas.some((l) => l.caption); bTrad.disabled = /^(Traduzindo|Baixando)/.test(trad); put(bTrad, h('span', trad || (ajustes.traduzir && temTradutor ? 'Ver no original' : 'Traduzir'))); }
   async function traduzir() { trad = 'Traduzindo…'; botaoTrad(); try { emPt = await traduzirCena(cena, (x) => { trad = x; pessoas(); botaoTrad(); }) === 'ja'; trad = ''; } catch (e) { trad = e.message; } botaoTrad(); if (!morto) { pessoas(); pintar(); } }
 
   // Uma vez só: recriar a cada novidade da sala soltaria a barra da mão de quem está arrastando.

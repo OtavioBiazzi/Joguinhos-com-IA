@@ -1,5 +1,6 @@
 import { marcar } from './leve.js';
-import { h, btn, avatar, put, toast, perguntar } from './ui.js';
+import { h, btn, icon, avatar, put, toast, perguntar, modal } from './ui.js';
+import { celular, convidar, telaAcesa } from './celular.js';
 import { ajustes } from './ajustes.js';
 import { sala, lembrarTurma } from './sala.js';
 import { rota, ir } from './rotas.js';
@@ -48,19 +49,24 @@ async function passear(k) {
   if (esperam && !await perguntar('Sair um pouco do jogo?', 'A galera vai ter que esperar você voltar pra continuar.', 'Sair um pouco', 'Continuar jogando')) return; ir(k);
 }
 const voltarBtn = btn('Voltar pra sala', { ic: 'arrow-left', kind: 'prim volta-sala', onclick: () => ir('sala') }); voltarBtn.hidden = true; document.body.append(voltarBtn);
+async function sair() {
+  const s = sala.estado, h = sala.modo === 'host' && sala.herdeiro(); if (await perguntar('Sair da sala?', h ? `A sala continua, e ${h.name} vira o dono.` : s.fase === 'sala' ? 'Dá pra voltar com o mesmo código enquanto tiver gente nela.' : 'O que está sendo gravado agora se perde pra você.', 'Sair', 'Ficar')) sala.fechar();
+}
 function cabecalho() {
-  const s = sala.estado, nomes = s && (['papagaio', 'telefone'].includes(s.fase) || s.fase === 'sala' && ['papagaio', 'telefone'].includes(s.modo)) ? ['sala', s.fase === 'sala' ? s.modo : s.fase] : ['sala', 'papeis', 'gravar', 'assistir'], n = s ? nomes.indexOf(s.fase) : -1, fora = !!LIVRES[chave]; voltarBtn.hidden = !sala.ativa || !fora;
+  const s = sala.estado, nomes = s && (['papagaio', 'telefone'].includes(s.fase) || s.fase === 'sala' && ['papagaio', 'telefone'].includes(s.modo)) ? ['sala', s.fase === 'sala' ? s.modo : s.fase] : ['sala', 'papeis', 'gravar', 'assistir'], n = s ? nomes.indexOf(s.fase) : -1, fora = !!LIVRES[chave], dentro = sala.ativa && !fora, troca = dentro && s.pack && s.fase !== 'sala'; voltarBtn.hidden = !sala.ativa || !fora;
   put(topo, h('button.marca', { onclick: () => passear('inicio'), 'aria-label': 'Dublaí, início' }, 'Dublaí'),
-    sala.ativa && !fora ? h('ol.passos', nomes.map((k, i) => h('li', { class: i < n ? 'foi' : i === n ? 'agora' : '' }, h('button', { 'aria-current': i === n ? 'step' : null, onclick: (e) => { e.currentTarget.blur(); irEtapa(k); } }, FASES[k][0])))) : h('nav', [['inicio', 'Início'], ['biblioteca', 'Cenas'], ['criar', 'Criar cena'], ['dublagens', 'Minhas dublagens']].map(([k, t]) => h('button', { 'aria-current': chave === k ? 'page' : null, onclick: () => ir(k) }, t))),
-    h('div.topo-fim', conversa.ligada && btn(conversa.gravando ? 'Mudo na gravação' : conversa.semMic ? 'Sem microfone' : conversa.mudo ? 'Você está mudo' : 'Falando na sala', { kind: 'mini voz' + (conversa.gravando || conversa.mudo || conversa.semMic ? '' : ' aberta'), disabled: conversa.gravando || conversa.semMic, title: 'Ligar ou mutar seu microfone', onclick: () => { alternar(); cabecalho(); } }),
-      sala.ativa && !fora && btn('Início', { kind: 'mini', title: 'Passear pelo site sem sair da sala', onclick: () => passear('inicio') }),
-      sala.ativa && !fora && s.pack && s.fase !== 'sala' && btn('Trocar cena', { kind: 'mini', title: sala.anfitriao ? 'Largar essa cena e ir pra outra' : 'O dono da sala precisa aceitar', onclick: () => abrirCatalogo({ ja: true }) }),
-      sala.ativa && !fora && btn('Cenas', { kind: 'mini', onclick: () => abrirCatalogo() }),
-      sala.codigo && sala.ativa && btn('Código ' + sala.codigo, { ic: 'link', kind: 'mini cod', title: 'Copiar o convite da sala', onclick: async () => { try { await navigator.clipboard.writeText(sala.link()); toast('Convite copiado, manda no grupo!'); } catch { toast(sala.link()); } } }), sala.ativa && btn('Sair', { ic: 'log-out', kind: 'mini ghost', onclick: async () => { const h = sala.modo === 'host' && sala.herdeiro(); if (await perguntar('Sair da sala?', h ? `A sala continua, e ${h.name} vira o dono.` : s.fase === 'sala' ? 'Dá pra voltar com o mesmo código enquanto tiver gente nela.' : 'O que está sendo gravado agora se perde pra você.', 'Sair', 'Ficar')) sala.fechar(); } }),
+    sala.ativa && !fora ? h('ol.passos', nomes.map((k, i) => h('li', { class: i < n ? 'foi' : i === n ? 'agora' : '' }, h('button', { 'aria-current': i === n ? 'step' : null, onclick: (e) => { e.currentTarget.blur(); irEtapa(k); } }, FASES[k][0])))) : h('nav', [['inicio', 'Início', 'Início', 'casa'], ['biblioteca', 'Cenas', 'Cenas', 'claquete'], ['criar', 'Criar cena', 'Criar', 'plus'], ['dublagens', 'Minhas dublagens', 'Dublagens', 'fita']].map(([k, t, curto, ic]) => h('button', { 'aria-current': chave === k ? 'page' : null, onclick: () => ir(k) }, h('i.so-cel', icon(ic, 22)), h('span.so-pc', t), h('span.so-cel', curto)))),
+    h('div.topo-fim', conversa.ligada && btn(conversa.gravando ? 'Mudo na gravação' : conversa.semMic ? 'Sem microfone' : conversa.mudo ? 'Você está mudo' : 'Falando na sala', { ic: conversa.gravando || conversa.mudo || conversa.semMic ? 'mudo' : 'microfone', kind: 'mini voz' + (conversa.gravando || conversa.mudo || conversa.semMic ? '' : ' aberta'), disabled: conversa.gravando || conversa.semMic, title: 'Ligar ou mutar seu microfone', onclick: () => { alternar(); cabecalho(); } }),
+      dentro && btn('Início', { kind: 'mini so-pc', title: 'Passear pelo site sem sair da sala', onclick: () => passear('inicio') }),
+      !!troca && btn('Trocar cena', { kind: 'mini so-pc', title: sala.anfitriao ? 'Largar essa cena e ir pra outra' : 'O dono da sala precisa aceitar', onclick: () => abrirCatalogo({ ja: true }) }),
+      dentro && btn('Cenas', { kind: 'mini so-pc', onclick: () => abrirCatalogo() }),
+      sala.codigo && sala.ativa && btn('Código ' + sala.codigo, { ic: 'link', kind: 'mini cod', title: 'Copiar o convite da sala', onclick: () => convidar() }), sala.ativa && btn('Sair', { ic: 'log-out', kind: 'mini ghost' + (fora ? '' : ' so-pc'), onclick: sair }),
+      dentro && btn('', { ic: 'menu', kind: 'mini so-cel', title: 'Menu da sala', onclick: () => { const m = modal('Menu', h('div.menu-sala', [[!!troca && 'Trocar cena', 'claquete', () => abrirCatalogo({ ja: true })], ['Ver cenas', 'search', () => abrirCatalogo()], ['Mandar convite', 'upload', sala.codigo && (() => convidar())], ['Passear pelo site', 'casa', () => passear('inicio')], ['Perfil e microfone', 'microfone', () => abrirConfig()], ['Sair da sala', 'x', sair]].filter(([t, , f]) => t && f).map(([t, ic, f]) => btn(t, { ic, onclick: () => { m.close(); f(); } })))); } }),
       h('button.perfil', { onclick: () => abrirConfig(), 'aria-label': 'Perfil e microfone' }, avatar(ajustes, 46, .3))));
 }
 function mostrar(nova, f) {
   if (chave !== nova) { atual?.sair?.(); chave = nova; atual = f(); put(palco, atual); scrollTo(0, 0); dispatchEvent(new Event('tela')); }
+  document.body.classList.toggle('livre', !!LIVRES[nova]); telaAcesa(/^(gravar|assistir|papagaio|telefone)/.test(nova));
   document.body.classList.toggle('escuro', /^(gravar|assistir|espera|papagaio|telefone)/.test(nova));
   cabecalho();
 }
@@ -103,3 +109,5 @@ if (convite) { history.replaceState(null, '', location.pathname); const d = h('d
 document.body.classList.toggle('lado-min', ajustes.ladoMin);
 
 marcar();
+// iPhone não deixa um site abrir tela cheia: lá o botão some, e virar o celular faz o mesmo.
+if (celular && !document.fullscreenEnabled) document.body.classList.add('sem-cheia');

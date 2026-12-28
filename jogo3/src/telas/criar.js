@@ -1,4 +1,5 @@
 // Ilha de edição: escolhe o vídeo, corta o trecho e marca as falas. Vira uma cena igual às outras.
+import { APARELHO, celular } from '../celular.js';
 import { carregador } from '../onda.js';
 import { h, btn, aoChegar, toast, put, fmtTime, plural, fmtSize, perguntar } from '../ui.js';
 import { ZipWriter, BlobWriter, BlobReader, TextReader } from '../../vendor/zip.min.js';
@@ -41,7 +42,7 @@ export function criar() {
       catch (e) { if (m === n) put(pe, h('p', e.message), btn('Tentar de novo', { onclick: mais })); }
     }
     trocar(h('div.titulo', h('h1', 'Criar minha cena'), h('p', 'Escolha um vídeo, corte até 3 minutos e meio e marque quem fala. Depois é só dublar com a galera.')),
-      solta(meu)(h('button.gaveta', { onclick: () => arq.click() }, h('strong', 'Vídeo do meu PC'), h('span', 'Clique ou arraste pra cá'), arq)),
+      solta(meu)(h('button.gaveta', { onclick: () => arq.click() }, h('strong', 'Vídeo do meu ' + APARELHO), h('span', celular ? 'Toque pra escolher' : 'Clique ou arraste pra cá'), arq)),
       h('div.bib-topo', h('h2', 'Internet Archive'), h('form.busca', { onsubmit: (e) => { e.preventDefault(); novo(); } }, busca)), h('div.filtros', chips), grade, pe); novo();
   }
 

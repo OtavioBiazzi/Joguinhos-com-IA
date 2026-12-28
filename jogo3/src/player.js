@@ -1,10 +1,11 @@
 // Player do Dublaí: painel de videocassete com a onda da voz como barra de tempo.
+import { celular } from './celular.js';
 import { h, btn, fmtTime, icon, put } from './ui.js';
 import { ajustes, salvar } from './ajustes.js';
 import { ctx, picos } from './audio.js';
 import { laco } from './leve.js';
 
-export const telaCheia = (el) => document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.().catch(() => {});
+export const telaCheia = (el) => document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.().then(() => celular && screen.orientation?.lock?.('landscape')).catch(() => {});
 /** Em tela cheia os controles ficam por cima do vídeo e somem quando o mouse para. */
 export function sumirParado(el) {
   let t; const mexeu = () => { el.classList.remove('parado'); clearTimeout(t); t = setTimeout(() => el.classList.add('parado'), 2400); };

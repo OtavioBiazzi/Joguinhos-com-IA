@@ -9,6 +9,7 @@ import { espiar, baixarMod } from '../mods.js';
 import { rostoDe } from './perfil.js';
 import { sortear } from '../gamebanana.js';
 import { sala } from '../sala.js';
+import { convidar, rotuloConvite } from '../celular.js';
 import { seletorModos, comecar, travaModo, rotuloComecar } from './modos.js';
 import { nomeModo } from '../modos.js';
 
@@ -55,7 +56,7 @@ export function telaSala() {
     put(tela,
       h('section.galera', botaoLado(),
         sala.modo === 'solo' ? h('h2', 'Só você e o microfone') : h('div.convite', h('span', 'Código da sala'), justa([sala.codigo]),
-          btn('Copiar convite', { ic: 'link', kind: 'preto', onclick: async () => { try { await navigator.clipboard.writeText(sala.link()); toast('Link copiado, manda no grupo!'); } catch { toast(sala.link()); } } })),
+          btn(rotuloConvite, { ic: 'link', kind: 'preto', onclick: () => convidar('Link copiado, manda no grupo!') })),
         h('ul', s.players.map((x) => h('li', { class: (x.on ? '' : 'fora') + (temCapa(x) ? ' com-capa' : ''), style: temCapa(x) ? { '--capa': fundoDaCapa(x) } : null }, rostoDe(x, 56), h('div', h('b', x.name), h('small', x.mic === 'bloqueado' || x.mic === 'erro' ? 'Microfone com problema' : x.id === sala.pid ? x.host ? 'Você manda aqui' : 'Você' : x.host ? 'Dono da sala' : 'Na sala'), x.id === sala.pid && !ajustes.foto && h('button.link', { onclick: () => abrirConfig() }, 'Pôr minha foto'), x.bordao && h('q', x.bordao), sala.anfitriao && !x.host && x.on && h('button.link', { onclick: async () => { if (await perguntar(`Passar a sala pra ${x.name}?`, 'Essa pessoa passa a escolher as cenas e mandar na sala. Você continua aqui.', 'Passar a sala')) sala.passarDono(x.id); } }, 'Tornar dono')),
           p && h('span.prog', { class: x.erro ? 'erro' : x.prog >= 1 ? 'ok' : '' }, x.erro ? 'Erro' : x.prog >= 1 ? icon('check') : Math.round(x.prog * 100) + '%'),
           sala.anfitriao && !x.host && btn('', { ic: 'x', kind: 'mini ghost', title: 'Tirar ' + x.name, onclick: () => sala.tirar(x.id) }))),

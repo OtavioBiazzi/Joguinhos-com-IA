@@ -1,4 +1,5 @@
 // Perfil e configurações: uma janela com abas. O que muda aqui vale na hora.
+import { APARELHO, celular } from '../celular.js';
 import { marcar, semPlaca } from '../leve.js';
 import { fundoDaCapa, MOLDURAS, h, btn, avatar, toast, modal, put, COLORS, FACES } from '../ui.js';
 import { ajustes, salvar, VERSAO, DATA } from '../ajustes.js';
@@ -45,7 +46,7 @@ export function abrirConfig({ aba = 'Perfil', depois } = {}) {
     const pintar = () => {
       pintarCapa(); put(molduras, MOLDURAS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === ajustes.moldura), onclick: () => { salvar({ moldura: k }); pintar(); } }, avatar({ ...ajustes, moldura: k }, 46, .3), h('span', t))));
       const foto = !!ajustes.foto, comBoca = foto && ajustes.bocaFoto; cara = avatar(ajustes, 230);
-      put(rosto, foto ? [cara, h('button.troca-foto', { type: 'button', onclick: () => arq.click() }, 'Trocar foto')] : h('button.por-foto', { type: 'button', onclick: () => arq.click() }, h('strong', 'Usar uma foto sua'), h('span', 'Clique, ou arraste a imagem pra cá.')));
+      put(rosto, foto ? [cara, h('button.troca-foto', { type: 'button', onclick: () => arq.click() }, 'Trocar foto')] : h('button.por-foto', { type: 'button', onclick: () => arq.click() }, h('strong', 'Usar uma foto sua'), h('span', celular ? 'Toque pra escolher.' : 'Clique, ou arraste a imagem pra cá.')));
       if (comBoca) {
         const por = (e) => { const r = cara.getBoundingClientRect(); salvar({ bx: Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)), by: Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100)) }); cara.abrir(.7); };
         cara.classList.add('mexe'); cara.onpointerdown = (e) => { cara.setPointerCapture(e.pointerId); por(e); cara.onpointermove = por; }; cara.onpointerup = () => { cara.onpointermove = null; };
@@ -53,7 +54,7 @@ export function abrirConfig({ aba = 'Perfil', depois } = {}) {
       // Com foto e sem boca por cima, escolher boca não muda nada: some pra não confundir.
       bocas.hidden = rotBoca.hidden = foto && !comBoca; rotBoca.textContent = foto ? 'Boca por cima da foto' : 'Ou escolha uma boca';
       put(bocas, Array.from({ length: FACES }, (_, i) => h('button', { type: 'button', 'aria-label': 'Boca ' + (i + 1), 'aria-pressed': String(i === ajustes.face % FACES), onclick: () => { salvar({ face: i }); pintar(); } }, avatar({ color: ajustes.color, face: i, foto: '' }, 46))));
-      put(ferr, !foto && btn('Escolher foto do PC', { kind: 'prim', onclick: () => arq.click() }),
+      put(ferr, !foto && btn('Escolher foto do ' + APARELHO, { kind: 'prim', onclick: () => arq.click() }),
         foto && h('div.linha', btn('Ajustar', { kind: 'mini', title: 'Mover, dar zoom e girar', onclick: () => usar() }), btn('Tirar foto', { kind: 'mini ghost', onclick: () => { esquecerFoto(); salvar({ foto: '' }); pintar(); } })),
         foto && chave('Boca por cima da foto', 'Ela mexe quando você fala. Arraste pra pôr no lugar.', ajustes.bocaFoto, (v) => { salvar({ bocaFoto: v }); pintar(); }),
         comBoca && h('label', 'Tamanho da boca', h('input', { type: 'range', min: .2, max: 1.1, step: .02, value: String(ajustes.bs), oninput: (e) => { salvar({ bs: +e.target.value }); cara.abrir(.7); } })));
