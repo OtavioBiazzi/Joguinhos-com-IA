@@ -69,7 +69,7 @@ export function telaTelefone() {
     async function parar() {
       if (fase !== 'rec') return; const fim = ctx().currentTime; fase = 'salvando'; pintar(); await pausa(120);
       const cru = await mic.cortar(ini, Math.max(ini + .05, fim)).catch(() => null); if (!vivo(n)) return; const pcm = cru && aparar(cru, 24000); fase = 'livre';
-      if (!pcm) toast('Não ouvi nada. Tente mais perto do microfone.', 'erro', ['Ver microfone', () => abrirConfig({ aba: 'Som' })]); else { meu = { pid: sala.pid, i: numeroDo(c, r), pcm: pcm.buffer, rate: 24000, offset: 0, fx: '', aj: null }; tela1.dados(bufferDoTake(meu)); }
+      if (!pcm) toast('Não ouvi nada. Tente mais perto do microfone.', 'erro', ['Ver microfone', () => abrirConfig({ aba: 'Som' })]); else { meu = { pid: sala.pid, i: numeroDo(c, r), pcm: pcm.buffer, rate: 24000, offset: 0, fx: '', aj: null, cru: !ajustes.limpaMic }; tela1.dados(bufferDoTake(meu)); }
       pintar();
     }
     function mandar() {

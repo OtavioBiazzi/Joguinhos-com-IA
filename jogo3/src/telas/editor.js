@@ -2,7 +2,7 @@
 import { h, btn, put, toast, trazer, modal, perguntar, fmtTime, fotos, avisoAba } from '../ui.js';
 import { ajustes, salvar } from '../ajustes.js';
 import { painelVoz, escolha } from './voz.js';
-import { acordar, ctx, picos } from '../audio.js';
+import { ALTO, acordar, ctx, picos } from '../audio.js';
 import { Montagem, FPS, FUNDO, ORIG, criarEdicao, acertar, duracao, inicios, achar, dividirParte, dividirClipe, tirarTrecho, porMusica, faixaDaMusica } from '../edicao.js';
 import { baixarMod, carregarCena } from '../mods.js';
 import { dubs, packs } from '../banco.js';
@@ -14,12 +14,12 @@ import { legendaDe } from '../traduzir.js';
 const CAB = 190, MIN = 2 / FPS, QUADRO = 1 / FPS;
 const relogio = (t) => { const q = Math.round(t * FPS); return `${fmtTime(Math.floor(q / FPS))}:${String(q % FPS).padStart(2, '0')}`; };
 const ondas = new WeakMap(), onda = (b) => { let p = ondas.get(b); if (!p) ondas.set(b, p = picos(b.getChannelData(0), Math.max(1, Math.ceil(b.duration * 100)))); return p; };
-const dizDb = (v) => (v > 0 ? '+' : '') + String(Math.round(v * 10) / 10).replace('.', ',') + ' dB';
+const dizDb = (v) => (v > 0 ? '+' : '') + String(Math.round(v * 10) / 10).replace('.', ',') + ' dB' + (v > 0 ? ` (${String(Math.round(10 ** (v / 20) * (v < 20 ? 10 : 1)) / (v < 20 ? 10 : 1)).replace('.', ',')}x)` : '');
 
 /** O que precisa ficar guardado pra editar depois: as vozes separadas e quem gravou. */
 export function projetoDa(cena, v) {
   const takes = [], ids = new Set();
-  for (const l of cena.lines) { const pid = sala.quemFala(l, v), t = pid && sala.take(l, v); if (!t) continue; ids.add(pid); takes.push({ i: l.i, pid, pcm: t.pcm, rate: t.rate, offset: t.offset, fx: t.fx || '', aj: t.aj || null }); }
+  for (const l of cena.lines) { const pid = sala.quemFala(l, v), t = pid && sala.take(l, v); if (!t) continue; ids.add(pid); takes.push({ i: l.i, pid, pcm: t.pcm, rate: t.rate, offset: t.offset, fx: t.fx || '', aj: t.aj || null, cru: !!t.cru }); }
   const gente = sala.estado.players.filter((p) => ids.has(p.id)).map(({ id, name, color, face, bx, by, bs, bocaFoto, foto }) => ({ id, name, color, face, bx, by, bs, bocaFoto, foto: foto ?? fotos.get(id) }));
   return { takes, gente, roteiro: cena.roteiro || null };
 }
@@ -154,7 +154,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
     const v = h('div.ed-pista.video'); pistaVideo(v); put(pistas, h('div.ed-linha', h('div.ed-cab', h('b', 'Vídeo'), h('small', fmtTime(dur))), v), listaFaixas().map((k) => {
       const f = ed.faixas[k] || {}, p = h('div.ed-pista', { 'data-f': k }), muda = (o) => mudar(() => { ed.faixas[k] = { ...ed.faixas[k], ...o }; }); pistaSom(p, k); let antes;
       return h('div.ed-linha', { class: f.mudo ? 'muda' : '' }, h('div.ed-cab', h('b', { title: nomeFaixa(k) }, nomeFaixa(k)), h('div', h('button', { 'aria-pressed': String(!!f.mudo), title: 'Deixar essa faixa muda', onclick: () => muda({ mudo: !f.mudo }) }, 'Mudo'), h('button', { 'aria-pressed': String(!!f.solo), title: 'Ouvir só essa faixa', onclick: () => muda({ solo: !f.solo }) }, 'Só essa')),
-        h('input', { type: 'range', 'data-vol': k, min: -30, max: 12, step: .5, value: String(f.vol || 0), title: 'Volume da faixa: ' + dizDb(f.vol || 0), 'aria-label': 'Volume de ' + nomeFaixa(k), onpointerdown: () => { antes = foto(); }, oninput: (e) => { antes ||= foto(); ed.faixas[k] = { ...ed.faixas[k], vol: +e.target.value }; e.target.title = 'Volume da faixa: ' + dizDb(+e.target.value); M.ganhos(); }, onchange: (e) => { fecharAjuste(antes); antes = null; e.target.blur(); if (k === FUNDO && !sel) inspetor(); } })), p);
+        h('input', { type: 'range', 'data-vol': k, min: -30, max: ALTO, step: .5, value: String(f.vol || 0), title: 'Volume da faixa: ' + dizDb(f.vol || 0), 'aria-label': 'Volume de ' + nomeFaixa(k), onpointerdown: () => { antes = foto(); }, oninput: (e) => { antes ||= foto(); ed.faixas[k] = { ...ed.faixas[k], vol: +e.target.value }; e.target.title = 'Volume da faixa: ' + dizDb(+e.target.value); M.ganhos(); }, onchange: (e) => { fecharAjuste(antes); antes = null; e.target.blur(); if (k === FUNDO && !sel) inspetor(); } })), p);
     }));
     pintarTrecho();
   }
@@ -211,8 +211,8 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
   function mesa() {
     const papeis = [...new Set(cena.lines.map((l) => l.char))], vivo = { vivo: () => M.ganhos(), cheio: false }; if (!papeis.length) return null;
     const volta = { ...vivo, vivo: () => { M.ganhos(); const f = pistas.querySelector(`[data-vol="${FUNDO}"]`); if (f) { f.value = ed.faixas[FUNDO].vol; f.title = 'Volume da faixa: ' + dizDb(+f.value); } } };
-    return h('div.ed-mesa', h('h3', 'Volume dos personagens'), papeis.map((c) => regulador(c, -30, 12, .5, ed.papeis?.[c] || 0, dizDb, (v) => { ed.papeis = { ...ed.papeis, [c]: v }; }, vivo)),
-      cena.backing && [h('h3', 'Som do vídeo'), regulador('Som de fundo', -30, 12, .5, ed.faixas[FUNDO]?.vol || 0, dizDb, (v) => { ed.faixas[FUNDO] = { ...ed.faixas[FUNDO], vol: v }; }, volta)]);
+    return h('div.ed-mesa', h('h3', 'Volume dos personagens'), papeis.map((c) => regulador(c, -30, ALTO, .5, ed.papeis?.[c] || 0, dizDb, (v) => { ed.papeis = { ...ed.papeis, [c]: v }; }, vivo)),
+      cena.backing && [h('h3', 'Som do vídeo'), regulador('Som de fundo', -30, ALTO, .5, ed.faixas[FUNDO]?.vol || 0, dizDb, (v) => { ed.faixas[FUNDO] = { ...ed.faixas[FUNDO], vol: v }; }, volta)]);
   }
   function inspetor() {
     const x = achado();
@@ -225,10 +225,10 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
       const l = cena.lines[x.i], len = x.ate - x.de, voz = x.k === 'take';
       return put(lado, h('h2', l ? l.char : nomeFaixa(x.faixa)), h('p.nota', voz ? nomeFaixa(x.faixa) : x.k === 'orig' ? 'Voz original' : x.k === 'musica' ? 'Arraste pra mudar onde começa e puxe as pontas pra cortar.' : '', l && legendaDe(cena, l) && h('q', legendaDe(cena, l))),
         h('div.acoes', btn(x.mudo ? 'Ligar som' : 'Deixar mudo', { key: 'M', onclick: calar }), btn('Dividir', { key: 'S', onclick: dividir }), btn('Apagar', { key: 'Del', onclick: apagar })),
-        regulador('Volume', -30, 18, .5, x.vol || 0, dizDb, (v) => { x.vol = v; }), regulador('Entrada suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fi || 0, seg, (v) => { x.fi = v; }), regulador('Saída suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fo || 0, seg, (v) => { x.fo = v; }),
+        regulador('Volume', -30, ALTO, .5, x.vol || 0, dizDb, (v) => { x.vol = v; }), regulador('Entrada suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fi || 0, seg, (v) => { x.fi = v; }), regulador('Saída suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fo || 0, seg, (v) => { x.fo = v; }),
         voz && painelVoz({ valor: { fx: x.fx, aj: x.aj }, volume: false, mudou: (v) => porVoz(v), alem: escolha('Vale pra', [['fala', 'Só este pedaço'], ['papel', 'Todas de ' + l.char], ['geral', 'Todas de ' + nomeFaixa(x.faixa)]].filter(([k]) => k !== 'papel' || new Set(ed.clipes.filter((c) => c.faixa === x.faixa).map((c) => cena.lines[c.i]?.char)).size > 1), vozEm, (k) => { vozEm = k; if (k !== 'fala') porVoz({ fx: x.fx, aj: x.aj }); }) }));
     }
-    put(lado, h('h2', 'Vídeo todo'), regulador('Volume geral', -30, 12, .5, ed.vol || 0, dizDb, (v) => { ed.vol = v; }, { vivo: () => M.ganhos(), cheio: false }), mesa(), regulador('Começar escuro', 0, 5, .1, ed.abre || 0, seg, (v) => { ed.abre = v; }), regulador('Terminar escuro', 0, 5, .1, ed.fecha || 0, seg, (v) => { ed.fecha = v; }),
+    put(lado, h('h2', 'Vídeo todo'), regulador('Volume geral', -30, ALTO, .5, ed.vol || 0, dizDb, (v) => { ed.vol = v; }, { vivo: () => M.ganhos(), cheio: false }), mesa(), regulador('Começar escuro', 0, 5, .1, ed.abre || 0, seg, (v) => { ed.abre = v; }), regulador('Terminar escuro', 0, 5, .1, ed.fecha || 0, seg, (v) => { ed.fecha = v; }),
       cena.lines.length > 0 && h('div.ed-chaves', chave('Legenda no vídeo', 'legenda'), takes.length > 0 && chave('Nome de quem dubla', 'nome')), h('p.nota', 'Clique num pedaço da linha do tempo pra mexer só nele. Segure Shift e arraste pra marcar um trecho e tirar.'),
       feitos.length > 0 && h('div.acoes', btn('Voltar ao original', { kind: 'mini', onclick: async () => { if (await perguntar('Voltar ao original?', 'Tira todos os cortes e ajustes desta edição. Dá pra desfazer depois.', 'Voltar ao original')) mudar(() => { ed = criarEdicao(cena, takes); sel = null; }); } })));
   }

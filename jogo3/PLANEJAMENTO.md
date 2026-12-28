@@ -59,6 +59,7 @@ Diagnóstico: a base é boa (salas, troca de dono, editor e download funcionam).
 - [x] Voltar pro take anterior; o dono grava no lugar de quem está demorando (1.6.4).
 - [x] Ordem das próximas cenas, plateia na lista da gravação e pesquisa da biblioteca por nome (1.6.5).
 - [x] 1.6.6: volume por personagem no editor, um personagem por vez, tela de gravar refeita, voz mudada sempre à vista e perfil com banner, moldura e frase
+- [x] 1.6.7: volume até +40 dB (100x) no editor e na voz, com trava pra não rasgar; 3D do Papagaio não some mais por uma travadinha e ganhou botão de ligar; "Gravar no lugar" só aparece pra quem está parado há um minuto e meio; a voz sai crua do microfone e começa sempre normal
 - [ ] Conferir com gente de verdade em PCs diferentes: tela cheia e tradução no Chrome.
 
 ## Fica pra depois

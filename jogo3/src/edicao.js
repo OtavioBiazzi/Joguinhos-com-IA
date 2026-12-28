@@ -1,6 +1,6 @@
 // Motor do editor: a edição é um objeto simples (dá pra guardar e desfazer) e a Montagem toca e gera o vídeo.
 // Tudo é medido no tempo da cena original; as partes dizem quais trechos aparecem e em que ordem.
-import { ctx, acordar, atrasoSaida, bufferDoTake, efeito, limparFx, limparAjuste } from './audio.js';
+import { ALTO, volumeForte, ctx, acordar, atrasoSaida, bufferDoTake, efeito, limparFx, limparAjuste } from './audio.js';
 import { ajustes } from './ajustes.js';
 import { Palco } from './palco.js';
 import { legendaDe } from './traduzir.js';
@@ -32,16 +32,16 @@ export function acertar(ed, cena, takes) {
 }
 /** Edição que veio de outra pessoa da sala: só passa o que o editor entende, com números que fazem sentido. */
 export function limparEdicao(x, cena, takes) {
-  const n = (v, a, b, p = 0) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : p, tk = new Map(takes.map((t) => [t.i, t])), fim = cena.fim, ed = { v: 1, ult: 0, partes: [], clipes: [], faixas: {}, legenda: !!x?.legenda, nome: !!x?.nome, abre: n(x?.abre, 0, 5), fecha: n(x?.fecha, 0, 5), vol: n(x?.vol, -30, 12), tinha: takes.map((t) => t.i) };
+  const n = (v, a, b, p = 0) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : p, tk = new Map(takes.map((t) => [t.i, t])), fim = cena.fim, ed = { v: 1, ult: 0, partes: [], clipes: [], faixas: {}, legenda: !!x?.legenda, nome: !!x?.nome, abre: n(x?.abre, 0, 5), fecha: n(x?.fecha, 0, 5), vol: n(x?.vol, -30, ALTO), tinha: takes.map((t) => t.i) };
   if (x?.v !== 1 || !Array.isArray(x.partes) || !Array.isArray(x.clipes)) return null;
   for (const p of x.partes.slice(0, 500)) { const a = n(p?.a, 0, fim), b = n(p?.b, 0, fim); if (b - a >= .01) ed.partes.push({ id: novo(ed), a, b }); } if (!ed.partes.length) return null;
   for (const c of x.clipes.slice(0, 2000)) {
     const t = tk.get(c?.i), l = cena.lines[c?.i], dono = { fundo: cena.backing && FUNDO, orig: l && ORIG, take: t && 'p:' + t.pid }[c?.k]; if (!dono) continue;
     const max = c.k === 'fundo' ? cena.backing.duration : c.k === 'orig' ? l.buffer.duration : bufferDoTake(t).duration, de = n(c.de, 0, max), ate = n(c.ate, 0, max, max); if (ate - de < .01) continue;
-    ed.clipes.push({ id: novo(ed), k: c.k, ...(c.k === 'fundo' ? {} : { i: c.i }), faixa: dono, t: n(c.t, -max, fim), de, ate, vol: n(c.vol, -30, 18), fi: n(c.fi, 0, 5), fo: n(c.fo, 0, 5), mudo: !!c.mudo, ...(c.k === 'take' ? { total: max, fx: limparFx(c.fx), aj: limparAjuste(c.aj) } : {}) });
+    ed.clipes.push({ id: novo(ed), k: c.k, ...(c.k === 'fundo' ? {} : { i: c.i }), faixa: dono, t: n(c.t, -max, fim), de, ate, vol: n(c.vol, -30, ALTO), fi: n(c.fi, 0, 5), fo: n(c.fo, 0, 5), mudo: !!c.mudo, ...(c.k === 'take' ? { total: max, fx: limparFx(c.fx), aj: limparAjuste(c.aj) } : {}) });
   }
-  for (const k of new Set(ed.clipes.map((c) => c.faixa))) { const f = x.faixas?.[k]; if (f) ed.faixas[k] = { vol: n(f.vol, -30, 12), mudo: !!f.mudo, solo: !!f.solo }; }
-  ed.papeis = {}; for (const l of cena.lines) { const v = n(x.papeis?.[l.char], -30, 12); if (v) ed.papeis[l.char] = v; }
+  for (const k of new Set(ed.clipes.map((c) => c.faixa))) { const f = x.faixas?.[k]; if (f) ed.faixas[k] = { vol: n(f.vol, -30, ALTO), mudo: !!f.mudo, solo: !!f.solo }; }
+  ed.papeis = {}; for (const l of cena.lines) { const v = n(x.papeis?.[l.char], -30, ALTO); if (v) ed.papeis[l.char] = v; }
   return ed;
 }
 /** Música do PC da pessoa: uma faixa pra cada, começando em `t` (tempo da cena). */
@@ -85,12 +85,12 @@ export class Montagem {
   // Partes que continuam uma na outra tocam direto, sem salto no vídeo.
   trechos(ed) { const l = []; for (const { p, o } of inicios(ed)) { const u = l.at(-1); if (u && Math.abs(u.b - p.a) < .002) u.b = p.b; else l.push({ a: p.a, b: p.b, o }); } return l; }
   get t() { return this.tocando ? Math.max(this.de, this.de + ctx().currentTime - this.zero - atrasoSaida()) : this.pos; }
-  /** Volume da faixa somado ao do personagem (`ed.papeis`, em dB). */
-  forcaDe(ed, k, papel) { const f = ed.faixas[k] || {}, solo = Object.values(ed.faixas).some((x) => x.solo); return f.mudo || (solo && !f.solo) ? 0 : db((f.vol || 0) + (ed.papeis?.[papel] || 0)); }
+  /** Volume da faixa somado ao do personagem (`ed.papeis`), em dB. */
+  forcaDe(ed, k, papel) { const f = ed.faixas[k] || {}, solo = Object.values(ed.faixas).some((x) => x.solo); return f.mudo || (solo && !f.solo) ? -Infinity : (f.vol || 0) + (ed.papeis?.[papel] || 0); }
   ganhos() {
     if (!this.faixas) return; const ed = this.ed;
-    for (const { g, k, papel } of this.faixas.values()) g.gain.setTargetAtTime(this.forcaDe(ed, k, papel), ctx().currentTime, .015);
-    this.saida.gain.setTargetAtTime(db(ed.vol), ctx().currentTime, .015);
+    for (const { v, k, papel } of this.faixas.values()) v.por(this.forcaDe(ed, k, papel));
+    this.saida.por(ed.vol || 0);
   }
   async tocar(ed, de, { gravarEm, mudo } = {}) {
     this.parar(); const vez = ++this.vez, c = ctx(), dur = duracao(ed); this.ed = ed; this.l = this.trechos(ed); this.pos = de; await acordar();
@@ -99,11 +99,11 @@ export class Montagem {
     await this.ativo.preparar(x.a + de - x.o); if (vez !== this.vez) return false;
     this.k = k; this.dur = dur; this.adiante();
     // Saída: faixas → volume geral → escurecer → alto-falante (e o arquivo, atrasado pra casar com a imagem).
-    this.saida = c.createGain(); this.fade = c.createGain(); this.alto = c.createGain(); this.alto.gain.value = mudo ? 0 : ajustes.volume; this.saida.connect(this.fade).connect(this.alto).connect(c.destination);
+    this.fade = c.createGain(); this.saida = volumeForte(ed.vol || 0, this.fade); this.alto = c.createGain(); this.alto.gain.value = mudo ? 0 : ajustes.volume; this.fade.connect(this.alto).connect(c.destination);
     if (gravarEm) { const at = c.createDelay(1); at.delayTime.value = Math.min(1, atrasoSaida()); this.fade.connect(at).connect(gravarEm); }
     for (const cl of ed.clipes) if (!cl.mudo) this.buffer(cl); // vozes prontas antes de marcar a hora de começar
-    this.de = de; this.zero = c.currentTime + .12; this.faixas = new Map(); this.saida.gain.value = db(ed.vol);
-    const faixa = ({ faixa: k, i }) => { const papel = this.cena.lines[i]?.char, id = JSON.stringify([k, papel]); let x = this.faixas.get(id); if (!x) { x = { g: c.createGain(), k, papel }; x.g.gain.value = this.forcaDe(ed, k, papel); x.g.connect(this.saida); this.faixas.set(id, x); } return x.g; };
+    this.de = de; this.zero = c.currentTime + .12; this.faixas = new Map();
+    const faixa = ({ faixa: k, i }) => { const papel = this.cena.lines[i]?.char, id = JSON.stringify([k, papel]); let x = this.faixas.get(id); if (!x) { x = { v: volumeForte(this.forcaDe(ed, k, papel), this.saida.ent), k, papel }; this.faixas.set(id, x); } return x.v.ent; };
     for (const cl of ed.clipes) {
       if (cl.mudo) continue; const b = this.buffer(cl), len = Math.min(cl.ate, b.duration) - cl.de, fim = cl.t + len; if (len <= .005) continue; let ent = null;
       const forca = (s) => Math.max(0, Math.min(1, cl.fi ? (s - cl.t) / cl.fi : 1, cl.fo ? (fim - s) / cl.fo : 1)) * db(Math.min(0, cl.vol || 0));
@@ -130,7 +130,7 @@ export class Montagem {
   }
   parar() {
     if (this.tocando) this.pos = Math.min(this.dur, this.t); this.vez++; this.tocando = false; this.reserva = null; for (const n of this.nos) try { n.stop(); } catch { /* já parou */ }
-    this.fins.forEach((f) => f()); this.nos = []; this.fins = []; this.saida?.disconnect(); this.alto?.disconnect(); this.fade?.disconnect(); this.faixas = null; this.palcos.forEach((p) => p.parar());
+    this.fins.forEach((f) => f()); this.nos = []; this.fins = []; this.faixas?.forEach((x) => x.v.soltar()); this.saida?.soltar(); this.alto?.disconnect(); this.fade?.disconnect(); this.faixas = null; this.palcos.forEach((p) => p.parar());
   }
   /** Parado: mostra o quadro de `t`. Arrastando rápido, só o último pedido importa. */
   async mostrar(ed, t) {

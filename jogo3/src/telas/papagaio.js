@@ -1,13 +1,13 @@
 // Modo Papagaio: ouve, imita e leva nota. Todo mundo grava a mesma fala ao mesmo tempo.
 import { h, btn, avatar, toast, put, justa, modal } from '../ui.js';
 import { player } from './papagaio-player.js';
-import { ajustes, contar } from '../ajustes.js';
+import { ajustes, salvar, contar } from '../ajustes.js';
 import { ctx, mic, Mistura, acordar, darNota } from '../audio.js';
 import { Palco } from '../palco.js';
 import { sala } from '../sala.js';
 import { abrirModos } from './modos.js';
 import { botaoFilme } from '../filme.js';
-import { laco, leve, pesou } from '../leve.js';
+import { laco, leve, pesou, marcar, semPlaca } from '../leve.js';
 import { lembreteDiscord, pedirPapagaio } from './sala.js';
 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,7 +41,7 @@ export function telaPapagaio() {
     await toque; vigia = null; trilho.gravando(null); aviso.textContent = ''; osd.textContent = ''; est?.gravando(sala.pid, false); est?.boca(sala.pid, 0); dono = null; if (!vivo(n)) return;
     trilho.passo(3, 'Calculando sua nota');
     const pcm = mic.stream ? await mic.cortar(ultimo.noMic(ini - .1), ultimo.noMic(fim + .4)).catch(() => null) : null; let nota = { total: 0, ritmo: 0, tom: 0 };
-    if (pcm) { const t = { i: l.i, pcm: pcm.buffer, rate: 24000, offset: -.1, fx: '' }; nota = await darNota(l.buffer, t); if (!vivo(n)) return; if (!sala.anfitriao) sala.takes.set(sala.pid + ':' + l.i, { pid: sala.pid, ...t }); sala.agir({ t: 'take', ...t }); }
+    if (pcm) { const t = { i: l.i, pcm: pcm.buffer, rate: 24000, offset: -.1, fx: '', cru: !ajustes.limpaMic }; nota = await darNota(l.buffer, t); if (!vivo(n)) return; if (!sala.anfitriao) sala.takes.set(sala.pid + ':' + l.i, { pid: sala.pid, ...t }); sala.agir({ t: 'take', ...t }); }
     enviei = true; esperando(); sala.agir({ t: 'nota', r: G().r, ...nota }); contar('falas');
     if (sala.anfitriao) setTimeout(() => { if (vivo(n)) sala.conferirPapagaio(true); }, 45000); // quem ouviu de novo três vezes ainda chega a tempo
   }
@@ -95,10 +95,22 @@ export function telaPapagaio() {
     if (mist) { ultimo = mist; vigia?.(); trilho.agulha(mist.t - cena.lines[G()?.falas[G().r]]?.times[0]); const a = mist.nivel(); if (boca) boca.abrir(a); if (dono) est?.boca(dono === 'mic' ? sala.pid : dono, dono === 'mic' ? Math.min(1, mic.nivel * 2.2) : a); if (mist.t >= mist.ate) calar(); }
     trilho.quadro(); est?.quadro(performance.now(), !!mist || !visto || performance.now() - visto < 400); if (mist) visto = performance.now();
   }
-  const estudio = h('div.estudio'), cenario = h('div.cenario'), pe = h('div.pe-estudio', trilho, fala, h('div.linha-pe', acoes, parar)); tela.append(estudio); estudio.append(cenario, pe); cenario.append(quem, osd, aviso, placar); mic.ouvintes.add(trilho.ouvinte);
+  const b3d = btn('Ligar o 3D', { kind: 'mini liga-3d', title: 'O 3D está desligado neste PC', onclick: () => { salvar({ desempenho: 'cheio' }); marcar(); ligar3d(); } });
+  const estudio = h('div.estudio'), cenario = h('div.cenario'), pe = h('div.pe-estudio', trilho, fala, h('div.linha-pe', acoes, b3d, parar)); tela.append(estudio); estudio.append(cenario, pe); cenario.append(quem, osd, aviso, placar); mic.ouvintes.add(trilho.ouvinte);
   // O 3D só é baixado aqui. Se a placa de vídeo não aguentar, fica a versão plana.
-  const plano = () => { est = null; tela.classList.remove('tres'); cenario.prepend(palco.canvas); };
-  const tres = leve() ? Promise.resolve(plano()) : document.fonts.load('900 20px Anybody').then(() => import('../estudio3d.js')).then(({ Estudio }) => { if (morto) return; est = new Estudio(palco.canvas); est.por(cenario); est.desistir = () => { est.fechar(); plano(); pesou(); }; tela.classList.add('tres'); pontos(); }).catch((e) => { console.info('Papagaio sem 3D:', e.message); if (!morto) plano(); });
+  const plano = () => { est = null; tela.classList.remove('tres'); cenario.prepend(palco.canvas); b3d.hidden = false; };
+  async function ligar3d() {
+    if (est) return; b3d.hidden = true;
+    try {
+      await document.fonts.load('900 20px Anybody'); const { Estudio } = await import('../estudio3d.js'); if (morto || est) return;
+      const e = new Estudio(palco.canvas); est = e; palco.canvas.remove(); e.por(cenario); tela.classList.add('tres'); pontos();
+      const cair = (motivo) => { if (est !== e || morto) return; e.fechar(); plano(); toast(motivo); };
+      // Quem marcou "Completo" escolheu ficar com o 3D, mesmo lento.
+      if (ajustes.desempenho !== 'cheio') e.desistir = () => { pesou(); cair('Tirei o 3D porque o PC não estava dando conta. Dá pra ligar de novo no botão.'); };
+      e.canvas.addEventListener('webglcontextlost', () => cair('A placa de vídeo soltou o 3D. Dá pra ligar de novo no botão.'));
+    } catch (e) { console.info('Papagaio sem 3D:', e.message); if (morto) return; est = null; plano(); if (ajustes.desempenho === 'cheio') toast(semPlaca() ? 'Seu navegador está sem aceleração de hardware. Ligue em Configurações do navegador, Sistema, e reinicie ele.' : 'O 3D não abriu neste navegador.', 'erro'); }
+  }
+  const tres = leve() ? Promise.resolve(plano()) : ligar3d();
   const pronto = Promise.all([palco.abrir(cena).catch((e) => toast(e.message, 'erro')), tres]);
   sala.addEventListener('mudou', mudou); tela.sair = () => { removeEventListener('keydown', tecla); mic.ouvintes.delete(trilho.ouvinte); morto = true; vez++; filme?.parar(); raf?.(); calar(); est?.fechar(); palco.fechar(); mic.fechar(); sala.removeEventListener('mudou', mudou); };
   raf = laco(() => leve() ? 30 : 60, quadro); mudou(); return tela;

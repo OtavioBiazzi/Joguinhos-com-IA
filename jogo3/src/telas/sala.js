@@ -75,7 +75,7 @@ export function telaSala() {
 }
 
 // Cada um clica nos papéis que quer. Ninguém escolhe por ninguém.
-const vozDoPapel = (nome) => vozDe(sala.chave(), nome) || (ajustes.manter && { ...ajustes.manter, aj: { ...ajustes.manter.aj, ganho: 0 } });
+const vozDoPapel = (nome) => vozDe(sala.chave(), nome);
 export function telaPapeis() {
   const tela = h('main.papeis');
   const desenhar = () => {

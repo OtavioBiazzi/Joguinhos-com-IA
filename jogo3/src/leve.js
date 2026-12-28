@@ -1,7 +1,7 @@
 // Modo leve: PC sem placa de vídeo (ou com a aceleração do navegador desligada) desenha tudo no processador.
 // No automático o jogo percebe sozinho e troca o que pesa por uma versão mais simples.
 import { ajustes } from './ajustes.js';
-let sem = null, lento = sessionStorage.getItem('lento') === '1';
+let sem = null, lento = false; sessionStorage.removeItem('lento');
 export function semPlaca() {
   if (sem !== null) return sem;
   try {
@@ -11,8 +11,8 @@ export function semPlaca() {
   return sem;
 }
 export const leve = () => ajustes.desempenho === 'leve' || ajustes.desempenho !== 'cheio' && (lento || semPlaca());
-/** O jogo mediu que não está dando conta: fica leve até fechar a aba. */
-export function pesou() { if (lento || ajustes.desempenho === 'cheio') return; lento = true; sessionStorage.setItem('lento', '1'); marcar(); }
+/** O jogo mediu que não está dando conta: fica leve até recarregar a página. */
+export function pesou() { if (lento || ajustes.desempenho === 'cheio') return; lento = true; marcar(); }
 export const marcar = () => document.body.classList.toggle('leve', leve());
 /** Repete `fn` até `fps` vezes por segundo, mesmo em monitor de 144 Hz. Devolve como parar. */
 export function laco(fps, fn) {

@@ -73,6 +73,7 @@ export function abrirConfig({ aba = 'Perfil', depois } = {}) {
     const saida = h('output', ajustes.sincronia + ' ms');
     return h('div.painel', painelMic(),
       chave('Estou de fone', 'Sem fone, a cena fica muda enquanto você grava, pra não vazar no microfone.', ajustes.fone, async (v) => { salvar({ fone: v, ...(v ? {} : { ouvirMic: false }) }); mic.fechar(); abrir('Som'); }),
+      chave('Limpar meu microfone', 'O navegador tira ruído e o jogo nivela o volume. Desligado, sua voz sai do jeito que o microfone pega.', ajustes.limpaMic, (v) => { salvar({ limpaMic: v }); mic.fechar(); abrir('Som'); }),
       chave('Ouvir minha própria voz', ajustes.fone ? 'Sua voz volta no fone, aqui e enquanto você grava. Pode chegar com um pouquinho de atraso.' : 'Precisa estar de fone, senão dá microfonia.', ajustes.ouvirMic, (v) => { salvar({ ouvirMic: v }); mic.ouvir(v); }, !ajustes.fone),
       h('label', { for: 'sinc' }, 'Ajuste de sincronia ', saida), h('input', { type: 'range', id: 'sinc', min: -200, max: 400, step: 10, value: String(ajustes.sincronia), oninput: (e) => { salvar({ sincronia: +e.target.value }); saida.textContent = e.target.value + ' ms'; } }), h('small', 'Se sua voz sai atrasada na cena (comum em fone Bluetooth), aumente.'));
   }

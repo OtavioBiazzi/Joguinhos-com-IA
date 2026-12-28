@@ -64,7 +64,7 @@ export const elosDe = (g, c) => g.ordem.map((_, r) => r).filter((r) => g.feitos[
 
 /** Tira o silêncio do começo e do fim, senão a corrente vai ficando cada vez mais longa. Devolve null se só tem silêncio. */
 export function aparar(pcm, rate) {
-  let pico = 0; for (const v of pcm) pico = Math.max(pico, Math.abs(v)); if (pico < 300) return null;
+  let pico = 0; for (const v of pcm) pico = Math.max(pico, Math.abs(v)); if (pico < 150) return null;
   const corte = pico * .06, folga = Math.round(rate * .12); let a = 0, b = pcm.length - 1;
   while (Math.abs(pcm[a]) < corte) a++; while (Math.abs(pcm[b]) < corte) b--;
   return pcm.slice(Math.max(0, a - folga), Math.min(pcm.length, b + folga));

@@ -43,7 +43,7 @@ export function lembrarTurma() {
 const ESPERA = 9000, presente = (p) => p.on || Date.now() - (p.caiu || 0) < ESPERA;
 let apertado = false; addEventListener('pointerdown', () => { apertado = true; }, true); for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => { apertado = false; }, true);
 class Sala extends EventTarget {
-  ativa = false; takes = new Map(); conns = new Map(); cena = null;
+  ativa = false; mexeu = new Map(); takes = new Map(); conns = new Map(); cena = null;
   get anfitriao() { return this.ativa && this.modo !== 'convidado'; }
   get eu() { return this.estado?.players.find((p) => p.id === this.pid); }
   avisar(tipo, detail) { this.dispatchEvent(new CustomEvent(tipo, { detail })); }
@@ -184,7 +184,7 @@ class Sala extends EventTarget {
       if (m?.t === 'oi' && !pid) {
         const id = String(m.pid).slice(0, 12); let p = this.estado.players.find((x) => x.id === id);
         if (id === this.pid || (!p && this.estado.players.length >= MAX)) { c.send({ t: 'cheia' }); setTimeout(() => c.close(), 500); return; }
-        pid = id; const velha = this.conns.get(pid); this.conns.set(pid, c); if (velha !== c) velha?.close();
+        this.mexeu.set(id, Date.now()); pid = id; const velha = this.conns.get(pid); this.conns.set(pid, c); if (velha !== c) velha?.close();
         // Quem recarregou a página perdeu a cena da memória: volta a esperar por ele. Quem só caiu continua pronto.
         if (p) Object.assign(p, limparPerfil(m.perfil), { on: true, peer: c.peer }, 'cena' in m && { prog: m.cena && m.cena === this.chave() ? 1 : 0 });
         else this.estado.players.push({ id: pid, ...limparPerfil(m.perfil), peer: c.peer, on: true, prog: 0, feitas: 0, total: 0, pronto: false });
@@ -277,11 +277,11 @@ class Sala extends EventTarget {
       const alvo = pid; if (!Object.hasOwn(s.cast, m.char) || !s.players.some((x) => x.id === alvo)) return;
       // Um personagem é de uma pessoa só. Quem chegou primeiro fica, a não ser que tenha saído da sala.
       const dono = s.cast[m.char][0]; if (dono === alvo) s.cast[m.char] = []; else if (!s.players.some((x) => x.id === dono && x.on)) s.cast[m.char] = [alvo]; else return;
-    } else if (m.t === 'feitas') p.feitas = Math.min(m.n | 0, p.total);
+    } else if (m.t === 'feitas') this.mexeu.set(pid, Date.now()), p.feitas = Math.min(m.n | 0, p.total);
     else if (m.t === 'nota' && s.fase === 'papagaio' && m.r === s.pg.r && s.pg.etapa === 'ouvir') { const f = (v) => Math.round(faixa(v, 0, 100, 0)); s.pg.notas[pid] = { total: f(m.total), ritmo: f(m.ritmo), tom: f(m.tom) }; this.sync(); this.conferirPapagaio(); return; }
     else if (m.t === 'take' && COM_TAKES.includes(s.fase)) {
-      if (!(m.pcm?.byteLength < 6e6)) return;
-      const t = { pid, i: m.i | 0, pcm: m.pcm, rate: Math.min(48000, Math.max(8000, m.rate | 0)), offset: Number(m.offset) || 0, fx: limparFx(m.fx), aj: limparAjuste(m.aj) }; if (m.de && m.de !== pid && s.players.some((x) => x.id === m.de)) t.de = m.de;
+      if (!(m.pcm?.byteLength < 6e6)) return; this.mexeu.set(pid, Date.now());
+      const t = { pid, i: m.i | 0, pcm: m.pcm, rate: Math.min(48000, Math.max(8000, m.rate | 0)), offset: Number(m.offset) || 0, fx: limparFx(m.fx), aj: limparAjuste(m.aj), cru: m.cru === true }; if (m.de && m.de !== pid && s.players.some((x) => x.id === m.de)) t.de = m.de;
       this.takes.set(pid + ':' + t.i, t); if (pid !== this.pid) this.transmitir({ t: 'take', ...t }, pid); else this.transmitir({ t: 'take', ...t }); return;
     } else if (m.t === 'pronto' && s.fase === 'gravar') { p.pronto = m.v !== false; this.sync(); this.conferirFim(pid); return; }
     else if (m.t === 'ver-final') { if (s.fase === 'gravar' && s.fim && (pid === s.fim || pid === this.pid)) this.irAssistir(); return; }
@@ -302,6 +302,8 @@ class Sala extends EventTarget {
   // ---------- falas de quem caiu ----------
   /** Quem está fora e ainda tem personagem: quantas falas são e quantas faltam gravar. */
   orfas() { return !this.cena || !this.estado ? [] : this.estado.players.filter((p) => !p.on).map((p) => { const l = this.linhasDe(p.id); return { p, n: l.length, faltam: l.filter((x) => !this.takes.has(p.id + ':' + x.i)).length }; }).filter((x) => x.n); }
+  /** Há quantos segundos essa pessoa não grava nada. Quem o dono ainda não viu gravar começa a contar agora. */
+  paradoHa(pid) { if (!this.mexeu.has(pid)) this.mexeu.set(pid, Date.now()); return (Date.now() - this.mexeu.get(pid)) / 1000; }
   faltamDe(pid) { return this.linhasDe(pid).filter((l) => !this.takes.has(pid + ':' + l.i)); }
   /** Personagens que eram desta pessoa e hoje estão com outra. */
   tomadas(pid = this.pid) { const s = this.estado; return Object.keys(s?.cobre || {}).filter((c) => s.cobre[c] === pid && s.cast[c]?.[0] !== pid); }
@@ -363,7 +365,7 @@ class Sala extends EventTarget {
     return on.filter((p) => !this.linhasDe(p.id).length).map((p) => p.name);
   }
   irGravar() {
-    const s = this.estado; s.fase = 'gravar'; s.refeito = null; s.cobre = {}; s.fim = null; s.rodada++; this.takes.clear();
+    const s = this.estado; this.mexeu.clear(); for (const p of s.players) this.mexeu.set(p.id, Date.now()); s.fase = 'gravar'; s.refeito = null; s.cobre = {}; s.fim = null; s.rodada++; this.takes.clear();
     for (const p of s.players) Object.assign(p, { pronto: false, feitas: 0, total: this.linhasDe(p.id).length });
     // O sorteio é do dono e vai junto com o estado: todo mundo vê o mesmo roteiro.
     s.roteiro = roteiroDe(s.modo, this.cena.lines, (l) => s.cast[l.char]?.length);

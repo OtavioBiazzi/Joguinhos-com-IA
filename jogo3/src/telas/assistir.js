@@ -1,5 +1,5 @@
 import { h, btn, avisoAba, perguntar, icon, avatar, toast, trazer, put, fmtTime } from '../ui.js';
-import { ajustes, salvar, contar } from '../ajustes.js';
+import { ajustes, salvar, contar, esquecerVozes } from '../ajustes.js';
 import { Mistura, acordar, ctx, bufferDoTake, picosDe } from '../audio.js';
 import { Palco } from '../palco.js';
 import { dubs } from '../banco.js';
@@ -20,6 +20,7 @@ import { abrirCatalogo } from './biblioteca.js';
 const ABERTURA = 3;
 
 export function telaAssistir() {
+  esquecerVozes();
   sala.cena.roteiro = sala.estado.roteiro; const cena = sala.cena, tela = h('main.assistir'), palco = new Palco('palco', ajustes.qualidade), inicio = Date.now(), prontos = {}, projetos = {}, recebidas = {};
   let versao = 0, mist = null, raf, morto = false, vez = 0, rec = null, tocou = false, abriu, boca = null, falando = null, video = null, rostos = new Map(), contou = false, prep = null, avulsa = null, refeito = sala.estado.refeito?.n || 0;
   const placa = h('div.placa'), tempo = h('span.osd'), legenda = h('p.legenda'), faixa = h('p.legenda-baixo'), baixa = h('section.baixa'), depois = h('section.depois'), abas = h('div.abas'), turma = h('aside.turma'), urna = h('div.urna');

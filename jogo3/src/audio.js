@@ -20,7 +20,7 @@ export class Mic {
   async ligar(deNovo) {
     if (this.vivo) return; this.desmontar(); const ger = this.ger, valer = (s) => { if (ger === this.ger) return s; s?.getTracks().forEach((t) => t.stop()); throw Object.assign(new Error('O microfone foi trocado'), { name: 'Trocado' }); };
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador só libera o microfone em https ou localhost');
-    const semFone = !ajustes.fone, audio = { echoCancellation: semFone, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+    const semFone = !ajustes.fone, audio = { echoCancellation: semFone, noiseSuppression: ajustes.limpaMic, autoGainControl: ajustes.limpaMic, channelCount: 1 };
     const pedir = (id) => navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...(id ? { deviceId: { exact: id } } : {}) } });
     let s;
     try { s = valer(await pedir(ajustes.mic)); }
@@ -99,8 +99,8 @@ export function bufferDoTake(take) {
     const b = ctx().createBuffer(1, Math.max(1, pcm.length), take.rate), d = b.getChannelData(0);
     let pico = 0;
     for (let i = 0; i < pcm.length; i++) { d[i] = pcm[i] / 32768; pico = Math.max(pico, Math.abs(d[i])); }
-    // Nivela o volume entre os amigos, sem estourar ruído de quem ficou calado.
-    const g = pico > .015 ? Math.min(8, .85 / pico) : 1;
+    // `cru`: toca do jeito que o microfone pegou. Sem ele (gravação antiga, ou quem pediu), nivela o volume entre os amigos.
+    const g = !take.cru && pico > .015 ? Math.min(8, .85 / pico) : 1;
     for (let i = 0; i < d.length; i++) d[i] *= g;
     const partes = limparFx(take.fx).split('+'), genero = partes.find((x) => x === 'mulher' || x === 'homem'); if (genero) b.copyToChannel(trocarVoz(d, take.rate, genero), 0);
     const k = partes.reduce((m, x) => m * (TOM[x] || 1), 1) * 2 ** ((take.aj?.tom || 0) / 12); bufs.set(take, Math.abs(k - 1) > .004 ? afinar(b, k) : b);
@@ -120,13 +120,22 @@ export const limparFx = (fx) => { const l = String(fx || '').slice(0, 80).split(
 /** A voz em palavras: "Telefone, volume -6 dB". Vazio quando é a voz normal. */
 export const dizerVoz = (fx, aj) => [limparFx(fx) && nomeFx(fx), ...AJUSTE.filter(([k]) => aj?.[k]).map(([k, nome, , , un]) => `${nome.toLowerCase()} ${aj[k] > 0 ? '+' : ''}${aj[k]}${un ? ' ' + un : ''}`)].filter(Boolean).join(', ');
 export const nomeFx = (fx) => limparFx(fx).split('+').filter(Boolean).map((k) => EFEITOS.find(([x]) => x === k)[1]).join(' + ') || 'Normal';
+/** Volume máximo, em dB: 40 dB é 100 vezes mais alto. */
+export const ALTO = 40;
 // Ajuste fino da voz: [chave, nome, mínimo, máximo, unidade]
-export const AJUSTE = [['ganho', 'Volume', -18, 18, 'dB'], ['grave', 'Grave', -14, 14, 'dB'], ['agudo', 'Agudo', -14, 14, 'dB'], ['tom', 'Tom', -10, 10, ''], ['eco', 'Eco', 0, 100, '%']];
+export const AJUSTE = [['ganho', 'Volume', -18, ALTO, 'dB'], ['grave', 'Grave', -14, 14, 'dB'], ['agudo', 'Agudo', -14, 14, 'dB'], ['tom', 'Tom', -10, 10, ''], ['eco', 'Eco', 0, 100, '%']];
 export const limparAjuste = (a) => { const o = {}; for (const [k, , min, max] of AJUSTE) { const v = Math.max(min, Math.min(max, Number(a?.[k]) || 0)); if (v) o[k] = v; } return Object.keys(o).length ? o : null; };
 // O eco de cada lugar é sempre o mesmo: monta uma vez e todas as falas usam.
 const ecos = new Map();
 function ecoDe(c, s, curva) { const k = s + '|' + curva; if (ecos.has(k)) return ecos.get(k); const n = c.sampleRate * s | 0, ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** curva; } ecos.set(k, ir); return ir; }
 function salao(c, s, curva = 3) { const v = c.createConvolver(); v.buffer = ecoDe(c, s, curva); return v; }
+/** Volume com trava: até 0 dB passa reto; acima disso segura os picos, pra ficar alto sem rasgar. `por(dB)` muda na hora. */
+export function volumeForte(dB, destino) {
+  const c = ctx(), g = c.createGain(), lim = c.createDynamicsCompressor(), post = c.createGain(); lim.threshold.value = -3; lim.knee.value = 0; lim.attack.value = .001; lim.release.value = .12; g.connect(lim).connect(post).connect(destino);
+  // O compressor do navegador já devolve volume sozinho (1,71 dB com esses números): `post` desconta.
+  const por = (v, ja) => { const alvo = [[g.gain, v === -Infinity ? 0 : 10 ** (Math.min(ALTO, v) / 20)], [lim.ratio, v > 0 ? 20 : 1], [post.gain, v > 0 ? 10 ** (-1.71 / 20) : 1]]; for (const [p, x] of alvo) if (ja) p.value = x; else p.setTargetAtTime(x, c.currentTime, .015); };
+  por(dB, true); return { ent: g, por, soltar: () => post.disconnect() };
+}
 export function efeito({ fx, aj }, destino) {
   const c = ctx(), osc = []; let saida = destino;
   if (aj) { // vem depois do efeito: grave, agudo, eco e volume, com trava pra não estourar
@@ -227,7 +236,7 @@ function analisar(d, sr) {
 const mediana = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
 export async function darNota(original, take) {
   const sr = 8000, para = async (buf, ini = 0) => { const n = Math.max(1, Math.round(buf.duration * sr)), o = new OfflineAudioContext(1, n, sr), s = o.createBufferSource(); s.buffer = buf; s.connect(o.destination); s.start(0, ini); return (await o.startRendering()).getChannelData(0); };
-  const A = analisar(await para(original), sr), B = analisar(await para(bufferDoTake(take), Math.max(0, -take.offset)), sr), n = A.vol.length;
+  const A = analisar(await para(original), sr), B = analisar(await para(bufferDoTake({ ...take, cru: false }), Math.max(0, -take.offset)), sr), n = A.vol.length;
   if (!B.vol.some((v) => v > 0)) return { total: 0, ritmo: 0, tom: 0 };
   let ritmo = 0, lag = 0;
   for (let L = -8; L <= 15; L++) {
