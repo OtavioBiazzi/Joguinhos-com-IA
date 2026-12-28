@@ -1,8 +1,9 @@
 import { h, btn, aoChegar, icon, toast, modal, put, fmtSize, plural, saveFile, perguntar, trazer } from '../ui.js';
-import { CATEGORIAS, ORDENS, IDIOMAS, listar, arquivos, sortear } from '../gamebanana.js';
+import { CATEGORIAS, ORDENS, IDIOMAS, listar, pesquisar, arquivos, sortear } from '../gamebanana.js';
 import { baixarMod, importarArquivo, espiar } from '../mods.js';
 import { vozesDe, vozesSabidas, anotarVozes } from '../vozes.js';
 import { packs } from '../banco.js';
+import { ordenar } from '../busca.js';
 import { acordar } from '../audio.js';
 import { OCUPADA } from '../modos.js';
 import { sala } from '../sala.js';
@@ -53,10 +54,12 @@ export function abrirMeu(m, mudou = () => {}) {
 
 export function biblioteca() {
   const grade = h('div.grade'), pe = h('div.pe'), filtros = h('div.filtros');
-  let pagina = 1, vez = 0;
+  let pagina = 1, vez = 0, vistos = new Set();
   const abas = h('div.abas', { role: 'tablist' });
   const busca = h('input', { type: 'search', placeholder: 'Buscar série, filme, personagem…', 'aria-label': 'Buscar no GameBanana', value: est.busca });
   const campo = h('form.busca', { onsubmit: (e) => { e.preventDefault(); est.busca = busca.value.trim(); est.aba = 'gb'; tudo(); } }, icon('search'), busca);
+  // Nome copiado em várias linhas: o campo juntaria as palavras ("Acrossthe").
+  busca.addEventListener('paste', (e) => { const x = e.clipboardData?.getData('text') || ''; if (!/[\r\n]/.test(x)) return; e.preventDefault(); busca.setRangeText(x.replace(/\s+/g, ' ').trim(), busca.selectionStart, busca.selectionEnd, 'end'); });
   busca.addEventListener('search', () => { if (!busca.value && est.busca) { est.busca = ''; tudo(); } });
   const arq = h('input', { type: 'file', accept: '.zip,.rar,.7z', hidden: true, onchange: () => { receber(arq.files[0]); arq.value = ''; } });
 
@@ -71,30 +74,45 @@ export function biblioteca() {
       h('select', { class: filtroPessoas() ? 'ligado' : '', 'aria-label': 'Quantas pessoas na dublagem', onchange: (e) => { est.pessoas = e.target.value; tudo(); } }, PESSOAS.map(([v, n]) => h('option', { value: v, selected: v === filtroPessoas() }, n))),
       h('select', { 'aria-label': 'Idioma', onchange: (e) => { est.idioma = e.target.value; tudo(); } }, IDIOMAS.map(([v, n]) => h('option', { value: v, selected: v === est.idioma }, n))),
       !est.busca && !est.idioma && h('select', { 'aria-label': 'Ordenar', onchange: (e) => { est.ordem = e.target.value; tudo(); } }, ORDENS.map(([v, n]) => h('option', { value: v, selected: v === est.ordem }, n))));
-    pagina = 1; put(grade); put(pe);
+    pagina = 1; vistos = new Set(); put(grade); put(pe);
     est.aba === 'gb' ? mais() : meus();
   }
+  // Uma leva da lista, sem repetir o que já apareceu. Com nome digitado, vem do mais parecido pro menos.
+  async function leva() {
+    const r = est.busca && !est.idioma ? await pesquisar(est.busca, pagina) : await listar({ categoria: est.cat.id, busca: [est.busca, est.idioma].filter(Boolean).join(' '), ordem: est.ordem, pagina });
+    return { ...r, certos: r.certos || 0 };
+  }
+  const novos = (l) => l.filter((m) => !vistos.has(m.id) && vistos.add(m.id));
+  /** Cenas já baixadas que batem com a busca, também pelo título da cena, que às vezes é outro no GameBanana. */
+  const baixadas = (tenho) => ordenar(est.busca, tenho.flatMap((p) => p.scenes.map((c) => ({ p, c }))), (x) => x.p.title + ' ' + x.c.title).filter((r) => r.nota >= .85).map((r) => r.x);
   async function mais() {
     const minha = ++vez, ossos = Array.from({ length: 8 }, () => h('div.carta.osso')); grade.append(...ossos); put(pe);
-    if (filtroPessoas()) return maisComVozes(minha, ossos);
+    if (filtroPessoas() && !(est.busca && pagina === 1)) return maisComVozes(minha, ossos);
     try {
-      const [{ mods, fim }, tenho] = await Promise.all([listar({ categoria: est.cat.id, busca: [est.busca, est.idioma].filter(Boolean).join(' '), ordem: est.ordem, pagina }), packs.list()]);
+      const [{ mods, fim, certos }, tenho] = await Promise.all([leva(), packs.list()]);
       if (minha !== vez) return;
-      const ids = new Set(tenho.map((p) => p.gb?.mod.id));
-      grade.append(...mods.map((m) => carta(m, ids.has(m.id))));
+      const ids = new Set(tenho.map((p) => p.gb?.mod.id)), por = (l) => grade.append(...novos(l).map((m) => carta(m, ids.has(m.id))));
+      if (est.busca && pagina === 1) for (const { p, c } of baixadas(tenho)) { const id = p.gb?.mod.id || p.key; if (!vistos.has(id)) { vistos.add(id); grade.append(cartaMinha(p, c, mods.find((m) => m.id === id))); } }
+      // Achou pelo nome: mostra só o que bate. O resto fica atrás de um botão, sem se misturar.
+      if (certos || vistos.size && est.busca && pagina === 1 && !filtroPessoas()) {
+        por(mods.slice(0, certos)); const resto = mods.slice(certos).filter((m) => !vistos.has(m.id)); pagina++;
+        if (resto.length || !fim) put(pe, h('p', vistos.size === 1 ? 'Achei essa.' : `Achei essas ${vistos.size}.`), btn('Ver parecidas', { ic: 'plus', onclick: () => { put(pe); por(resto); if (!fim) mais(); } })); return;
+      }
+      if (filtroPessoas()) return await maisComVozes(minha, ossos, { mods, fim });
+      por(mods);
       if (!grade.querySelector('.carta:not(.osso)')) put(pe, h('p', 'Nada encontrado. Tente outra palavra, em inglês costuma ter mais.'));
       else if (!fim) { pagina++; put(pe, aoChegar(btn('Carregar mais', { ic: 'plus', onclick: mais }), mais)); }
     } catch (e) { if (minha === vez) put(pe, h('p', 'O GameBanana não respondeu.'), btn('Tentar de novo', { ic: 'rotate-ccw', onclick: mais })); }
     finally { ossos.forEach((o) => o.remove()); }
   }
   // Filtro de vozes: passa página por página, espiando o que ainda não se sabe, até juntar uma leva.
-  async function maisComVozes(minha, ossos) {
-    const f = filtroPessoas(), nome = PESSOAS.find(([v]) => v === f)[1]; let achou = 0, vistos = 0, fim = false; const conta = h('p.nota'), dizer = () => { conta.textContent = `Procurando cenas pra ${nome}. Vi ${vistos}, ${achou === 1 ? 'serve 1' : `servem ${achou}`}.`; };
+  async function maisComVozes(minha, ossos, primeira) {
+    const f = filtroPessoas(), nome = PESSOAS.find(([v]) => v === f)[1]; let achou = 0, olhei = 0, fim = false; const conta = h('p.nota'), dizer = () => { conta.textContent = `Procurando cenas pra ${nome}. Vi ${olhei}, ${achou === 1 ? 'serve 1' : `servem ${achou}`}.`; };
     try {
       const ids = new Set((await packs.list()).map((p) => p.gb?.mod.id));
       for (let n = 0; n < 6 && achou < 12 && !fim; n++) {
-        const r = await listar({ categoria: est.cat.id, busca: [est.busca, est.idioma].filter(Boolean).join(' '), ordem: est.ordem, pagina }); if (minha !== vez) return; pagina++; fim = r.fim; const l = [...r.mods]; dizer(); put(pe, conta);
-        await Promise.all(Array.from({ length: 4 }, async () => { for (let m; minha === vez && (m = l.shift());) { const v = await vozesDe(m); if (minha !== vez) return; vistos++; if (v && serve(f, v)) { achou++; ossos.shift()?.remove(); grade.insertBefore(carta(m, ids.has(m.id), v), ossos[0] || null); } dizer(); } })); if (minha !== vez) return;
+        const r = n || !primeira ? await leva() : primeira; if (minha !== vez) return; pagina++; fim = r.fim; const l = novos(r.mods); dizer(); put(pe, conta);
+        await Promise.all(Array.from({ length: 4 }, async () => { for (let m; minha === vez && (m = l.shift());) { const v = await vozesDe(m); if (minha !== vez) return; olhei++; if (v && serve(f, v)) { achou++; ossos.shift()?.remove(); grade.insertBefore(carta(m, ids.has(m.id), v), ossos[0] || null); } dizer(); } })); if (minha !== vez) return;
       }
       if (fim) put(pe, h('p', grade.querySelector('.carta:not(.osso)') ? 'Essas são todas.' : `Nenhuma pra ${nome} por aqui.`), !grade.querySelector('.carta:not(.osso)') && btn('Ver todas', { onclick: () => { est.pessoas = ''; tudo(); } }));
       else put(pe, aoChegar(btn('Procurar mais', { ic: 'plus', onclick: mais }), mais));
@@ -123,9 +141,15 @@ export function biblioteca() {
     const n = h('b.vz', { hidden: true }), por = (x) => { if (x) { n.hidden = false; n.textContent = plural(x, 'voz', 'vozes'); } }; v ? por(v) : vozesSabidas(m.id).then(por);
     const b = cartaDe(m, tem, n); return sala.ativa ? h('div.carta-caixa', b, btn('Detalhes', { kind: 'mini', onclick: () => abrirMod(m) })) : b;
   }
+  // Já baixada: abre na hora, sem perguntar nada pro GameBanana.
+  function cartaMinha(p, c, m) {
+    const x = { views: 0, ...p.gb?.mod, ...m, title: c.title, thumb: c.thumb || m?.thumb || p.thumb, author: p.author }, n = h('b.vz', plural(c.papeis, 'voz', 'vozes')), b = cartaDe(x, true, n);
+    if (sala.ativa && p.gb) { x.title = p.title; return h('div.carta-caixa', b, btn('Detalhes', { kind: 'mini', onclick: () => abrirMeu(p, tudo) })); }
+    return h('button.carta', { onclick: () => abrirMeu(p, tudo) }, ...b.childNodes);
+  }
   const cartaDe = (m, tem, n) => h('button.carta', { title: sala.ativa ? 'Clique pra pôr como próxima' : '', onclick: (e) => sala.ativa ? pegar(m, e.currentTarget) : abrirMod(m) },
     h('div.capa', { class: m.adult ? 'aviso' : '' }, m.thumb && h('img', { src: m.thumb, alt: '', loading: 'lazy' }), m.adult && h('em', 'Conteúdo sensível'), tem && h('b.tem', 'Já tem'), n),
-    h('div.frente', h('strong', m.title), h('span', m.author, h('i', num(m.views), ' views'))));
+    h('div.frente', h('strong', m.title), h('span', m.author, m.views ? h('i', num(m.views), ' views') : null)));
   async function meus() {
     const minha = ++vez, l = await packs.list(); if (minha !== vez) return;
     put(grade, l.map((m) => h('button.carta', { onclick: () => abrirMeu(m, tudo) }, h('div.capa', m.thumb && h('img', { src: m.thumb, alt: '' })), h('div.frente', h('strong', m.title), h('span', plural(m.scenes.length, 'cena', 'cenas'), h('i', fmtSize(m.size)))))));

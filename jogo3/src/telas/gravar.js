@@ -86,7 +86,7 @@ export function telaGravar({ volta } = {}) {
   const lista = h('div.lista-turma'); turma.append(botaoLado(), lista, opcoes);
   function pessoas() {
     const s = sala.estado; if (!s) return;
-    put(lista, s.players.filter((p) => volta ? p.id === sala.pid : p.total || p.id === sala.pid).map((p) => h('div.pessoa', { class: (p.pronto ? 'ok' : p.on ? '' : 'fora') + (p.id === sala.pid ? ' eu' : '') }, rostoDe(p, 38), h('div', h('b', p.name), p.total > 0 && h('small.faz', { title: sala.papeisDe(p.id) }, sala.papeisDe(p.id)), h('div.barra', h('i', { style: { width: (p.total ? p.feitas / p.total * 100 : 100) + '%' } }))), h('small', p.pronto ? icon('check', 18) : p.total ? `${p.feitas}/${p.total}` : 'Plateia'))), !enviado && linhas.length > 0 && caiu());
+    put(lista, s.players.filter((p) => volta ? p.id === sala.pid : p.total || p.on).sort((a, b) => !a.total - !b.total).map((p) => h('div.pessoa', { class: (p.pronto ? 'ok' : p.on ? '' : 'fora') + (p.id === sala.pid ? ' eu' : '') }, rostoDe(p, 38), h('div', h('b', p.name), p.total > 0 && h('small.faz', { title: sala.papeisDe(p.id) }, sala.papeisDe(p.id)), p.total > 0 ? h('div.barra', h('i', { style: { width: p.feitas / p.total * 100 + '%' } })) : h('small.faz', p.prog < 1 ? `Baixando a cena, ${Math.round(p.prog * 100)}%` : 'Plateia')), p.total > 0 && h('small', p.pronto ? icon('check', 18) : `${p.feitas}/${p.total}`))), !enviado && linhas.length > 0 && caiu());
     opcoes.hidden = !linhas.length || enviado;
     if (enviado || !linhas.length) espera();
   }

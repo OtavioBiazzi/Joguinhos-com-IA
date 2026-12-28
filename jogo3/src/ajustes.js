@@ -1,4 +1,4 @@
-export const VERSAO = '1.6.4', DATA = '27/12/2026'; // aparece no rodapé das configurações
+export const VERSAO = '1.6.5', DATA = '27/12/2026'; // aparece no rodapé das configurações
 // Regras que o dono da sala controla; as outras opções são de cada um.
 export const REGRAS = { abertura: false, votar: false, takes: 0, conversa: false, filaLivre: false };
 const PADRAO = {

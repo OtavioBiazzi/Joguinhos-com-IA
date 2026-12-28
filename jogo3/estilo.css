@@ -305,3 +305,7 @@ select:not([multiple]){appearance:none;-webkit-appearance:none;padding-right:44p
 .volta-take kbd{display:none}
 @media(min-width:981px){.turma{grid-template-columns:minmax(0,1fr)}.turma .fila header{flex-wrap:wrap}}
 .faltam>div>.btn{grid-column:1/-1;justify-self:start;margin-top:4px}
+/* ordem da fila */
+.fila .ordem{display:grid;flex:none;margin-right:-4px}.fila .ordem .btn{min-height:25px;width:28px;padding:0;justify-content:center;background:none;border-radius:6px}.fila .ordem .btn:hover:not(:disabled){background:#ffffff1f}.fila .ordem .btn:disabled{opacity:.2}.fila .ordem .sobe svg{transform:rotate(90deg)}.fila .ordem .desce svg{transform:rotate(-90deg)}
+.fila{container-type:inline-size}
+@container (max-width:330px){.fila li{flex-wrap:wrap;gap:6px 8px}.lobby>.fila img,.fila img{display:none}.fila li>div{flex:1 1 calc(100% - 100px)}.fila li>div:first-child{padding-left:8px}.fila .joga{order:1;width:100%;min-height:32px;margin-right:1px}}

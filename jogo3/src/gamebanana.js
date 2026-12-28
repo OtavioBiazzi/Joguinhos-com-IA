@@ -1,4 +1,5 @@
 // Conversa com o GameBanana: listar, buscar e baixar mods do The Choicer Voicer.
+import { perguntas, palavras, ordenar, certeiros, traduzNome } from './busca.js';
 const API = 'https://gamebanana.com/apiv11/';
 const GAME = 20674;
 export const DUB = 44064, PACOTES = 31833;
@@ -22,12 +23,22 @@ function toMod(m) {
     adult: m._sInitialVisibility !== 'show',
   };
 }
+async function perguntar(busca, pagina, soNome) {
+  const r = await api(`Util/Search/Results?_sModelName=Mod&_sOrder=best_match&_idGameRow=${GAME}&_sSearchString=${encodeURIComponent(busca)}${soNome ? '&_csvFields=name' : ''}&_nPage=${pagina}`);
+  // A busca traz o jogo todo; só interessam os mods que têm cenas ou falas.
+  return { mods: (r._aRecords || []).filter((m) => ['Dub Mode', 'Compilation Packs'].includes(m._aRootCategory?._sName)).map(toMod), fim: r._aMetadata?._bIsComplete !== false };
+}
+/** Pesquisa por nome: os mais parecidos na frente. `certos`: quantos do começo são mesmo o que a pessoa pediu, ou 0 se a busca é aberta (só "shrek", por exemplo, pode ter muito mais). */
+export async function pesquisar(busca, pagina = 1) {
+  const ps = pagina === 1 ? perguntas(busca) : perguntas(busca).slice(0, 1), VAZIO = { mods: [], fim: true };
+  // A busca geral também olha a descrição. Uma pergunta que falha não derruba as outras.
+  const l = await Promise.allSettled([...ps.map((p) => perguntar(p, pagina, true)), perguntar(traduzNome(busca), pagina)]); if (l.every((x) => x.status === 'rejected')) throw l[0].reason;
+  const rs = l.map((x) => x.value || VAZIO), unicos = new Map(rs.flatMap((r) => r.mods).map((m) => [m.id, m])), ordem = ordenar(busca, [...unicos.values()]);
+  const certos = pagina === 1 && (rs[0].fim || palavras(busca).length > 2) ? certeiros(busca, ordem) : 0;
+  return { mods: ordem.map((r) => r.x), certos, fim: rs[0].fim && rs.at(-1).fim };
+}
 export async function listar({ categoria = DUB, busca = '', ordem = 'Generic_MostDownloaded', pagina = 1 }) {
-  if (busca) {
-    const r = await api(`Util/Search/Results?_sModelName=Mod&_sOrder=best_match&_idGameRow=${GAME}&_sSearchString=${encodeURIComponent(busca)}&_nPage=${pagina}`);
-    // A busca traz o jogo todo; só interessam os mods que têm cenas ou falas.
-    return { mods: (r._aRecords || []).filter((m) => ['Dub Mode', 'Compilation Packs'].includes(m._aRootCategory?._sName)).map(toMod), fim: r._aMetadata?._bIsComplete !== false };
-  }
+  if (busca) return perguntar(busca, pagina);
   const r = await api(`Mod/Index?_nPerpage=20&_nPage=${pagina}&_sSort=${ordem}&_aFilters%5BGeneric_Category%5D=${categoria}`);
   return { total: r._aMetadata?._nRecordCount, mods: (r._aRecords || []).map(toMod), fim: r._aMetadata?._bIsComplete !== false };
 }

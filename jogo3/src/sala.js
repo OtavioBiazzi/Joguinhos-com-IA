@@ -265,6 +265,7 @@ class Sala extends EventTarget {
     else if (m.t === 'edicao') { if (s.fase !== 'assistir' || m.r !== s.rodada || typeof m.texto !== 'string' || m.texto.length > 4e5) return; const e = { t: 'edicao', de: pid, quem: p.name, v: m.v | 0, r: s.rodada, texto: m.texto }; this.transmitir(e, pid); if (pid !== this.pid) this.avisar('edicao', e); return; }
     else if (m.t === 'mic') p.mic = ['ok', 'bloqueado', 'erro'].includes(m.v) ? m.v : '';
     else if (m.t === 'prog-fila') { if (!s.fila.some((x) => x.key === m.key)) return; p.vindo = Object.fromEntries([...Object.entries(p.vindo || {}).filter(([k]) => k !== m.key), [txt(m.key, 60), faixa(m.v, 0, 1, 0)]].slice(-4)); }
+    else if (m.t === 'mover-fila' && p.host) { const i = s.fila.findIndex((x) => x.key === m.key && x.sceneId === m.sceneId), j = i + (m.sobe ? -1 : 1); if (i < 0 || !s.fila[j]) return; [s.fila[i], s.fila[j]] = [s.fila[j], s.fila[i]]; }
     else if (m.t === 'tirar-fila' && p.host) s.fila = s.fila.filter((x) => x.key !== m.key || x.sceneId !== m.sceneId);
     else if (m.t === 'regras' && p.host) { for (const k in REGRAS) if (k in m.regras) s.regras[k] = m.regras[k]; salvar({ regras: { ...s.regras } }); }
     else if (m.t === 'voto' && s.votacao && !s.votacao.fim) { if (m.em === pid || !s.votacao.quem.includes(m.em)) return; s.votacao.votos[pid] = m.em; this.contarVotos(); }

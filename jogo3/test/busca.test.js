@@ -1,0 +1,10 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ordenar, certeiros, perguntas, palavras } from '../src/busca.js';
+const L = ['Spider-Man vs Sandman (Spider-Man 3)', 'Miles Morales VS La Macchia (Italian)', 'Spider-Man: ATSV - Hunt for Miles Part 1 [DUB]', 'Spider-Man: ATSV - Hunt for Miles Part 2 [DUB]', 'Across the Spiderverse | Final Spot Scene', 'Shrek', 'Shrek 2 - Bar', 'Spongebob jar'].map((title, id) => ({ id, title }));
+const nomes = (q) => { const r = ordenar(q, L); return r.slice(0, certeiros(q, r)).map((x) => x.x.title); };
+test('nome comprido acha a cena certa, mesmo com sigla e nome um pouco diferente', () => assert.equal(nomes('Spider-Man: Across the Spider-Verse - Hunt for Miles Morales Part 1')[0], L[2].title));
+test('o número da parte desempata', () => assert.equal(nomes('atsv hunt for miles part 2')[0], L[3].title));
+test('busca curta traz todos que têm a palavra e mais nada', () => { assert.deepEqual(nomes('shrek').sort(), ['Shrek', 'Shrek 2 - Bar']); assert.deepEqual(nomes('Bob Esponja'), ['Spongebob jar']); });
+test('spiderman, spider-man e homem-aranha dão no mesmo', () => { const a = nomes('spiderman').sort(); assert.ok(a.length >= 3); assert.deepEqual(nomes('spider-man').sort(), a); assert.deepEqual(nomes('Homem-Aranha').sort(), a); });
+test('o que não existe não vira resultado, e palavra fraca sozinha ainda busca', () => { assert.deepEqual(nomes('xyzabc'), []); assert.deepEqual(palavras('the'), ['the']); assert.ok(perguntas('Rick & Morty: a - b').length); });
