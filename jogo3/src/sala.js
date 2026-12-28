@@ -423,6 +423,8 @@ class Sala extends EventTarget {
   chave() { const p = this.estado?.pack; return p ? p.key + '|' + p.sceneId : ''; }
   prog(v, erro = '') { this.agir({ t: 'prog', key: this.chave(), v, erro }); }
   linhasDe(pid) { return (this.cena?.lines || []).filter((l) => this.estado.cast[l.char]?.includes(pid)); }
+  /** Nomes dos personagens que a pessoa está dublando, na ordem da cena. */
+  papeisDe(pid) { return Object.keys(this.estado?.cast || {}).filter((c) => this.estado.cast[c].includes(pid)).join(', '); }
   // Papel com mais de um dublador gera mais de uma versão da cena.
   get versoes() { return Math.max(1, ...Object.values(this.estado.cast).map((l) => l.length)); }
   ator(char, versao) { const l = this.estado.cast[char] || []; return l.length ? l[versao % l.length] : null; }

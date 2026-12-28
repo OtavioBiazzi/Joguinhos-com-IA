@@ -75,7 +75,7 @@ export function telaGravar({ volta } = {}) {
   const lista = h('div.lista-turma'); turma.append(botaoLado(), lista, opcoes);
   function pessoas() {
     const s = sala.estado; if (!s) return;
-    put(lista, s.players.filter((p) => volta ? p.id === sala.pid : p.total || p.id === sala.pid).map((p) => h('div.pessoa', { class: (p.pronto ? 'ok' : p.on ? '' : 'fora') + (p.id === sala.pid ? ' eu' : '') }, rostoDe(p, 38), h('div', h('b', p.name), h('div.barra', h('i', { style: { width: (p.total ? p.feitas / p.total * 100 : 100) + '%' } }))), h('small', p.pronto ? icon('check', 18) : p.total ? `${p.feitas}/${p.total}` : 'Plateia'))), !enviado && linhas.length > 0 && caiu());
+    put(lista, s.players.filter((p) => volta ? p.id === sala.pid : p.total || p.id === sala.pid).map((p) => h('div.pessoa', { class: (p.pronto ? 'ok' : p.on ? '' : 'fora') + (p.id === sala.pid ? ' eu' : '') }, rostoDe(p, 38), h('div', h('b', p.name), p.total > 0 && h('small.faz', { title: sala.papeisDe(p.id) }, sala.papeisDe(p.id)), h('div.barra', h('i', { style: { width: (p.total ? p.feitas / p.total * 100 : 100) + '%' } }))), h('small', p.pronto ? icon('check', 18) : p.total ? `${p.feitas}/${p.total}` : 'Plateia'))), !enviado && linhas.length > 0 && caiu());
     opcoes.hidden = !linhas.length || enviado;
     if (enviado || !linhas.length) espera();
   }
@@ -84,7 +84,7 @@ export function telaGravar({ volta } = {}) {
     const falta = s.players.filter((p) => p.on && p.total && !p.pronto && p.id !== sala.pid);
     put(centro, h('div.espera', avatar(sala.eu, 150), h('h1', abre ? 'Todo mundo terminou' : linhas.length ? 'Suas falas estão prontas' : 'Partida em andamento'),
       h('p', abre ? (posso ? (linhas.length ? 'Quer mudar alguma fala antes? Se estiver tudo certo, abra a dublagem final pra galera.' : 'As vozes chegaram. É só abrir a dublagem final pra galera.') : `${abre.on ? abre.name + ' ou o dono da sala' : 'O dono da sala'} já pode abrir a dublagem final.`) : linhas.length ? (falta.length ? 'Esperando o resto da galera terminar.' : 'Juntando as vozes…') : 'Você entra na próxima. Enquanto isso, dá pra assistir com eles e já pedir uma cena.'),
-      h('div.faltam', falta.map((p) => h('div', h('b', p.name), h('div.barra', h('i', { style: { width: p.feitas / p.total * 100 + '%' } })), h('small', `${p.feitas} de ${p.total}`)))),
+      h('div.faltam', falta.map((p) => h('div', h('b', p.name), h('small.faz', 'Dublando ' + sala.papeisDe(p.id)), h('div.barra', h('i', { style: { width: p.feitas / p.total * 100 + '%' } })), h('small', `${p.feitas} de ${p.total}`)))),
       caiu(), h('div.acoes', posso ? btn('Ver a dublagem final', { ic: 'play', kind: 'prim', onclick: () => sala.anfitriao && s.fim !== sala.pid ? sala.irAssistir() : sala.agir({ t: 'ver-final' }) }) : null, linhas.length && enviado && (falta.length || abre) ? btn('Rever minhas falas', { kind: abre ? '' : 'prim', title: 'Ouvir e regravar suas falas', onclick: rever }) : null, sala.anfitriao && falta.length ? btn('Encerrar a gravação', { onclick: async () => { const n = falta.reduce((s, p) => s + p.total - p.feitas, 0); if (await perguntar('Encerrar sem esperar?', `${falta.map((p) => p.name).join(', ')} ainda não ${falta.length === 1 ? 'terminou' : 'terminaram'}. O que já foi gravado entra na cena, e ${n === 1 ? 'a fala que falta fica' : `as ${n} falas que faltam ficam`} com a voz original.`, 'Encerrar e assistir', 'Continuar esperando') && sala.estado?.fase === 'gravar') sala.irAssistir(); } }) : null), filaDeCenas()));
     tira.hidden = true; abrirVoz(false);
   }
