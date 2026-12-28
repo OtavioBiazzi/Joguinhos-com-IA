@@ -1,5 +1,6 @@
 // O canto da tela: downloads em segundo plano, progresso da turma e pedidos de cena. Aparece em qualquer tela.
 import { h, btn, put, canto, trazer, toast, modal, perguntar } from './ui.js';
+import { OCUPADA } from './modos.js';
 import { ajustes } from './ajustes.js';
 import { downloads } from './mods.js';
 import { sala } from './sala.js';
@@ -12,7 +13,7 @@ function perguntarPedido() {
   const s = sala.ativa && sala.anfitriao && sala.estado; if (pergunta && !s?.pedidos?.some((k) => qual(k) === pergunta.id)) pergunta.d.close();
   if (!s) return vistos.clear(); for (const id of vistos) if (!s.pedidos.some((k) => qual(k) === id)) vistos.delete(id);
   const k = !pergunta && s.pedidos.find((x) => !vistos.has(qual(x))); if (!k) return; if (document.querySelector('.moldura.rec, .editor.gerando')) { setTimeout(pedir, 1000); return; }
-  vistos.add(qual(k)); const responder = async (sim) => { if (sim === 'agora' && !livre && !await perguntar('Trocar de cena agora?', 'O que a galera já gravou nesta cena se perde.', 'Trocar agora')) return; d.close(); sala.agir({ t: 'resposta', key: k.key, sceneId: k.sceneId, sim }); }, livre = !['gravar', 'papagaio'].includes(s.fase);
+  vistos.add(qual(k)); const responder = async (sim) => { if (sim === 'agora' && !livre && !await perguntar('Trocar de cena agora?', 'O que a galera já gravou nesta cena se perde.', 'Trocar agora')) return; d.close(); sala.agir({ t: 'resposta', key: k.key, sceneId: k.sceneId, sim }); }, livre = !OCUPADA.includes(s.fase);
   const d = modal(k.de + (k.troca ? ' quer trocar a cena de agora' : ' escolheu uma cena'), h('div.pede', k.thumb && h('img', { src: k.thumb, alt: '' }), h('div', h('b', k.title), k.papeis ? h('p', `${k.papeis} ${k.papeis === 1 ? 'voz' : 'vozes'}, ${k.falas} falas`) : null, h('p.nota', 'Só baixa pra galera se você aceitar.')), h('div.acoes', (livre || k.troca) && btn(s.pack ? 'Trocar pra essa agora' : 'Dublar essa', { kind: 'prim', onclick: () => responder('agora') }), (s.pack || !livre) && btn('Deixar como próxima', { kind: livre || k.troca ? '' : 'prim', onclick: () => responder('fila') }), btn('Recusar', { kind: 'ghost', onclick: () => responder(false) }))));
   d.tabIndex = -1; d.focus(); pergunta = { d, id: qual(k) }; pedir(); d.addEventListener('close', () => { pergunta = null; pedir(); });
 }
@@ -22,7 +23,7 @@ const trocarSv = (d) => btn('Trocar servidor', { kind: 'mini', title: 'Se travou
 function juntar() {
   const s = sala.ativa && sala.estado, l = [], vs = new Map(), on = s ? s.players.filter((p) => p.on) : [];
   if (s) {
-    s.pedidos?.forEach((k, i) => { if (sala.anfitriao) pergunta?.id !== qual(k) && l.push({ id: 'p' + k.key + k.sceneId, tipo: 'pedido', k, i, livre: !['gravar', 'papagaio'].includes(s.fase) }); else if (k.pid === sala.pid) l.push({ id: 'm' + k.key + k.sceneId, tipo: 'meu', k }); });
+    s.pedidos?.forEach((k, i) => { if (sala.anfitriao) pergunta?.id !== qual(k) && l.push({ id: 'p' + k.key + k.sceneId, tipo: 'pedido', k, i, livre: !OCUPADA.includes(s.fase) }); else if (k.pid === sala.pid) l.push({ id: 'm' + k.key + k.sceneId, tipo: 'meu', k }); });
     const turma = (id, nome, de, larga) => { if (!on.every((p) => de(p) >= 1)) { l.push({ id, tipo: 'turma', nome, larga: sala.anfitriao && larga, gente: on.map((p) => [p.id, p.name]) }); on.forEach((p) => vs.set(id + p.id, de(p))); } };
     if (s.pack && !document.querySelector('.espera-tela') && !(document.querySelector('.lobby') && !document.querySelector('dialog[open]'))) turma('a' + s.pack.key, s.pack.title, (p) => p.prog, s.fase === 'sala' && (() => sala.cancelarCena()));
     for (const k of s.fila.slice(0, 3)) if (k.gb) turma('f' + k.key, k.title, (p) => p.tem?.includes(k.key) ? 1 : p.vindo?.[k.key] || 0, () => { sala.agir({ t: 'tirar-fila', key: k.key, sceneId: k.sceneId }); toast('Cancelei: ' + k.title); });

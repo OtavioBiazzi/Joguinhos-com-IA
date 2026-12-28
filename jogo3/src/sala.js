@@ -4,9 +4,10 @@ import { VERSAO, ajustes, salvar, REGRAS } from './ajustes.js';
 import { fotos, fotoValida } from './ui.js';
 import { packs } from './banco.js';
 import { limparAjuste, limparFx } from './audio.js';
+import { MODOS, COM_TAKES, dubla, roteiroDe, montarTelefone, correnteDe, chaveDo } from './modos.js';
 import { baixarMod, carregarCena, importar, downloads } from './mods.js';
 
-const PREFIXO = 'dublai-v1-', LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, PEDACO = 128 * 1024;
+const PREFIXO = 'dublai-v1-', LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 8, MAX_FILA = 12, PEDACO = 128 * 1024;
 const SILENCIO = 15000; // sem sinal por 15 s = caiu
 const novoId = () => crypto.randomUUID().slice(0, 8);
 const meuPid = () => { let p = sessionStorage.getItem('pid'); if (!p) sessionStorage.setItem('pid', p = novoId()); return p; };
@@ -48,7 +49,7 @@ class Sala extends EventTarget {
   iniciar(modo) {
     this.fechar(true);
     Object.assign(this, { ativa: true, modo, pid: meuPid(), takes: new Map(), conns: new Map(), cena: null, codigo: '' });
-    this.estado = { fase: 'sala', pack: null, players: [], cast: {}, rodada: 0, fila: [], pedidos: [], regras: { ...ajustes.regras }, votacao: null, versao: VERSAO }; this.avisouVersao = false;
+    this.estado = { fase: 'sala', pack: null, players: [], cast: {}, rodada: 0, fila: [], pedidos: [], modo: 'normal', roteiro: null, regras: { ...ajustes.regras }, votacao: null, versao: VERSAO }; this.avisouVersao = false;
     fotos.clear(); if (ajustes.foto) fotos.set(this.pid, ajustes.foto);
     if (modo !== 'convidado') this.estado.players.push({ id: this.pid, ...perfil(), host: true, on: true, prog: 0, feitas: 0, total: 0, pronto: false });
   }
@@ -156,7 +157,7 @@ class Sala extends EventTarget {
     this.modo = 'host'; this.trocando = false; this.quedas = 0; velho?.destroy(); sessionStorage.removeItem('volta'); this.auto = false;
     const esperados = s.players.filter((x) => x.on && x.id !== this.pid).length; for (const x of s.players) Object.assign(x, { host: x.id === this.pid, on: x.id === this.pid, caiu: Date.now() }); this.eu.peer = p.id;
     p.on('connection', (c) => this.receber(c)); this.abrirPorta(); this.sync(); this.avisar('aviso', 'Agora você é o dono da sala');
-    setTimeout(() => { if (!this.ativa || this.modo !== 'host') return; if (esperados && !this.conns.size) { this.fechar(true); this.avisar('fim', 'Sua conexão com a sala caiu. Entre de novo com o código.'); return; } if (s.fase === 'sala') s.players.filter((x) => !x.on).forEach((x) => this.tirar(x.id)); this.conferirFim(); this.conferirPapagaio(s.fase === 'papagaio'); this.conferirAuto(); this.sync(); }, 20000);
+    setTimeout(() => { if (!this.ativa || this.modo !== 'host') return; if (esperados && !this.conns.size) { this.fechar(true); this.avisar('fim', 'Sua conexão com a sala caiu. Entre de novo com o código.'); return; } if (s.fase === 'sala') s.players.filter((x) => !x.on).forEach((x) => this.tirar(x.id)); this.conferirFim(); this.conferirPapagaio(s.fase === 'papagaio'); this.conferirTelefone(); this.conferirAuto(); this.sync(); }, 20000);
   }
   // Quem entra depois só tem o código: o dono novo fica também no endereço antigo, assim que ele vagar.
   abrirPorta() {
@@ -166,7 +167,7 @@ class Sala extends EventTarget {
   }
 
   // O que foi gravado enquanto a conexão estava fora não chegou no dono: manda de novo.
-  reenviar() { if (['gravar', 'papagaio', 'assistir'].includes(this.estado?.fase)) for (const t of this.takes.values()) if (t.pid === this.pid) this.agir({ ...t, t: 'take' }); this.avisar('voltou'); }
+  reenviar() { if (COM_TAKES.includes(this.estado?.fase)) for (const t of this.takes.values()) if (t.pid === this.pid) this.agir({ ...t, t: 'take' }); this.avisar('voltou'); }
 
   // ---------- lado do anfitrião ----------
   receber(c) {
@@ -189,22 +190,58 @@ class Sala extends EventTarget {
       this.conns.delete(pid); const p = this.estado.players.find((x) => x.id === pid);
       if (!p) return;
       p.on = false; p.caiu = Date.now();
-      if (this.estado.fase === 'sala') this.tirar(pid); else { this.sync(); setTimeout(() => { if (!this.ativa || p.on) return; this.conferirFim(); this.conferirPapagaio(); this.conferirAuto(); if (this.estado.votacao) { this.contarVotos(); this.sync(); } }, ESPERA + 100); }
+      if (this.estado.fase === 'sala') this.tirar(pid); else { this.sync(); setTimeout(() => { if (!this.ativa || p.on) return; this.conferirFim(); this.conferirPapagaio(); this.conferirTelefone(); this.conferirAuto(); if (this.estado.votacao) { this.contarVotos(); this.sync(); } }, ESPERA + 100); }
     });
   }
   tirar(pid) {
     this.estado.players = this.estado.players.filter((p) => p.id !== pid);
     for (const k in this.estado.cast) this.estado.cast[k] = this.estado.cast[k].filter((x) => x !== pid);
     const c = this.conns.get(pid); this.conns.delete(pid); if (c) { try { c.send({ t: 'tchau' }); } catch { /* já caiu */ } setTimeout(() => c.close(), 300); }
-    this.sync(); this.conferirFim();
+    // Ninguém fica esperando por quem saiu.
+    this.contarVotos(); this.sync(); this.conferirFim(); this.conferirPapagaio(); this.conferirTelefone();
+  }
+  /** Alguém quer uma cena: vira a atual, entra na fila ou espera o dono responder. */
+  pedirCena(p, m) {
+    const s = this.estado, k = p.host ? m.pack : limparPedido(m.pack), igual = (x) => x.key === k.key && x.sceneId === k.sceneId, nao = (texto) => this.falar(p.id, texto);
+    if (!k) return nao('Essa cena só existe no seu PC. Dá pra pedir as do GameBanana, ou mande o arquivo pro dono da sala importar.');
+    const troca = !p.host && !!m.troca && !!s.pack;
+    if (troca && igual(s.pack)) return nao('Essa já é a cena de agora');
+    if (!troca) {
+      const onde = s.fila.findIndex(igual);
+      if (onde > 0 && p.host && m.frente) { s.fila.unshift(...s.fila.splice(onde, 1)); return this.sync(); }
+      if (onde >= 0) return nao('Essa já está na fila');
+      if (s.fila.length >= MAX_FILA) return nao('A fila está cheia');
+      if (p.host || s.regras.filaLivre) {
+        if (!s.pack && s.fase === 'sala') return this.passar(k);
+        s.fila[p.host && m.frente ? 'unshift' : 'push']({ ...k, de: p.name }); if (!p.host) this.avisar('aviso', `${p.name} pôs na fila: ${k.title}`);
+        return this.sync();
+      }
+    }
+    if (s.pedidos.some(igual)) return nao('Essa cena já foi pedida');
+    if (s.pedidos.length >= 8) return nao('Já tem pedido demais esperando o dono da sala');
+    s.pedidos.push({ ...k, de: p.name, pid: p.id, troca }); this.sync();
+  }
+  /** `m.sim`: 'agora', 'fila' ou falso. */
+  responderPedido(m) {
+    const s = this.estado, igual = (x) => x.key === m.key && x.sceneId === m.sceneId, n = s.pedidos.findIndex(igual); if (n < 0) return;
+    const naFila = s.fila.some(igual), agora = m.sim === 'agora' || (m.sim && !s.pack && s.fase === 'sala');
+    if (m.sim && !agora && !naFila && s.fila.length >= MAX_FILA) return this.avisar('aviso', 'A fila está cheia. Tire uma cena dela antes de aceitar.');
+    const [{ pid, troca: _, ...item }] = s.pedidos.splice(n, 1); this.falar(pid, m.sim ? `Aceitaram: ${item.title}` : `Dessa vez não rolou: ${item.title}`);
+    if (agora) { s.fila = s.fila.filter((x) => !igual(x)); return this.passar(item); }
+    if (m.sim && !naFila) s.fila.push(item); this.sync();
   }
   tratar(pid, m, c) {
     const s = this.estado, p = s.players.find((x) => x.id === pid); if (!p) return;
     if (m.t === 'perfil') Object.assign(p, limparPerfil(m.perfil));
     else if (m.t === 'foto') { if (m.foto && !fotoValida(m.foto)) return; if (m.foto) fotos.set(pid, m.foto); else fotos.delete(pid); this.transmitir({ t: 'foto', pid, foto: m.foto }); }
     else if (m.t === 'tenho') p.tem = [...new Set([...(p.tem || []), txt(m.key, 60)])].slice(-12);
-    else if (m.t === 'pedir') { const k = p.host ? m.pack : limparPedido(m.pack), troca = !p.host && !!m.troca && !!s.pack; if (!k) { this.falar(pid, 'Essa cena só existe no seu PC. Dá pra pedir as do GameBanana, ou mande o arquivo pro dono da sala importar.'); return; } const naFila = s.fila.findIndex((x) => x.key === k.key && x.sceneId === k.sceneId); if (!troca && naFila >= 0) { if (p.host && m.frente && naFila) s.fila.unshift(...s.fila.splice(naFila, 1)); else { this.falar(pid, 'Essa já está na fila'); return; } this.sync(); return; } if (!troca && s.fila.length >= 12) { this.falar(pid, 'A fila está cheia'); return; } if (troca && s.pack.key === k.key && s.pack.sceneId === k.sceneId) { this.falar(pid, 'Essa já é a cena de agora'); return; } if (!troca && (p.host || s.regras.filaLivre)) { if (!s.pack && s.fase === 'sala') { this.passar(k); return; } s.fila[p.host && m.frente ? 'unshift' : 'push']({ ...k, de: p.name }); if (!p.host) this.avisar('aviso', `${p.name} pôs na fila: ${k.title}`); } else if (s.pedidos.some((x) => x.key === k.key && x.sceneId === k.sceneId)) { this.falar(pid, 'Essa cena já foi pedida'); return; } else if (s.pedidos.length >= 8) { this.falar(pid, 'Já tem pedido demais esperando o dono da sala'); return; } else if (s.pedidos.length < 8 && !s.pedidos.some((x) => x.key === k.key && x.sceneId === k.sceneId)) s.pedidos.push({ ...k, de: p.name, pid, troca }); else return; }
-    else if (m.t === 'resposta' && p.host) { const n = s.pedidos.findIndex((x) => x.key === m.key && x.sceneId === m.sceneId), [k] = n < 0 ? [] : s.pedidos.splice(n, 1); if (!k) return; if (m.sim === 'fila' && s.fila.length >= 12 && !s.fila.some((x) => x.key === k.key && x.sceneId === k.sceneId)) { s.pedidos.splice(n, 0, k); this.avisar('aviso', 'A fila está cheia. Tire uma cena dela antes de aceitar.'); this.sync(); return; } this.falar(k.pid, m.sim ? `Aceitaram: ${k.title}` : `Dessa vez não rolou: ${k.title}`); if (m.sim === 'agora' || (m.sim && !s.pack && s.fase === 'sala')) { const { pid: _, troca: _t, ...item } = k; s.fila = s.fila.filter((x) => x.key !== k.key || x.sceneId !== k.sceneId); this.passar(item); return; } if (m.sim && s.fila.length < 12) { const { pid: _, troca: _t, ...item } = k; if (!s.fila.some((x) => x.key === k.key && x.sceneId === k.sceneId)) s.fila.push(item); } }
+    else if (m.t === 'pedir') return this.pedirCena(p, m);
+    else if (m.t === 'resposta' && p.host) return this.responderPedido(m);
+    else if (m.t === 'modo' && p.host) { if (!MODOS.some(([k]) => k === m.v)) return; s.modo = m.v; }
+    else if (m.t === 'tel-pronto' && s.fase === 'telefone' && s.tel.etapa === 'gravar' && m.r === s.tel.r) {
+      const c = correnteDe(s.tel, pid); if (c < 0 || !this.takes.has(chaveDo(s.tel, c, m.r))) return;
+      s.tel.feitos[c + ':' + m.r] = true; this.sync(); this.conferirTelefone(); return;
+    }
     else if (m.t === 'regravei' && s.fase === 'assistir') s.refeito = { n: (s.refeito?.n || 0) + 1, quem: p.name };
     else if (m.t === 'edicao') { if (s.fase !== 'assistir' || m.r !== s.rodada || typeof m.texto !== 'string' || m.texto.length > 4e5) return; const e = { t: 'edicao', de: pid, quem: p.name, v: m.v | 0, r: s.rodada, texto: m.texto }; this.transmitir(e, pid); if (pid !== this.pid) this.avisar('edicao', e); return; }
     else if (m.t === 'mic') p.mic = ['ok', 'bloqueado', 'erro'].includes(m.v) ? m.v : '';
@@ -219,7 +256,7 @@ class Sala extends EventTarget {
       const dono = s.cast[m.char][0]; if (dono === alvo) s.cast[m.char] = []; else if (!s.players.some((x) => x.id === dono && x.on)) s.cast[m.char] = [alvo]; else return;
     } else if (m.t === 'feitas') p.feitas = m.n | 0;
     else if (m.t === 'nota' && s.fase === 'papagaio' && m.r === s.pg.r && s.pg.etapa === 'ouvir') { const f = (v) => Math.round(faixa(v, 0, 100, 0)); s.pg.notas[pid] = { total: f(m.total), ritmo: f(m.ritmo), tom: f(m.tom) }; this.sync(); this.conferirPapagaio(); return; }
-    else if (m.t === 'take' && ['gravar', 'papagaio', 'assistir'].includes(s.fase)) {
+    else if (m.t === 'take' && COM_TAKES.includes(s.fase)) {
       if (!(m.pcm?.byteLength < 6e6)) return;
       const t = { pid, i: m.i | 0, pcm: m.pcm, rate: Math.min(48000, Math.max(8000, m.rate | 0)), offset: Number(m.offset) || 0, fx: limparFx(m.fx), aj: limparAjuste(m.aj) };
       this.takes.set(pid + ':' + t.i, t); if (pid !== this.pid) this.transmitir({ t: 'take', ...t }, pid); else this.transmitir({ t: 'take', ...t }); return;
@@ -236,7 +273,7 @@ class Sala extends EventTarget {
     const fim = elenco.every((p) => p.pronto), sozinho = this.estado.players.filter(presente).length < 2;
     if (fim && (sozinho || !elenco.length)) return this.irAssistir();
     // Todo mundo terminou: quem acabou por último (ou o dono) abre a dublagem final. Até lá ainda dá pra rever.
-    const quem = fim ? this.estado.fim || ultimo || this.pid : null; if (quem !== (this.estado.fim || null)) { this.estado.fim = quem; this.sync(); }
+    const ainda = elenco.some((p) => p.id === this.estado.fim), quem = fim ? (ainda && this.estado.fim) || ultimo || this.pid : null; if (quem !== (this.estado.fim || null)) { this.estado.fim = quem; this.sync(); }
   }
   falar(pid, texto) { if (pid === this.pid) this.avisar('aviso', texto); else { const c = this.conns.get(pid); if (c?.open) c.send({ t: 'aviso', texto }); } }
   irAssistir() { this.estado.fase = 'assistir'; this.sync(); }
@@ -262,11 +299,12 @@ class Sala extends EventTarget {
     this.sync();
   }
   conferirAuto() {
+    if (!dubla(this.estado.modo)) { this.auto = false; return false; } // Papagaio e Telefone começam quando o dono quiser
     if (!this.auto || !this.cena || !this.estado.players.filter((p) => p.on).every((p) => p.prog >= 1)) return false;
     this.auto = false; this.irPapeis(); return true;
   }
   irPapeis() {
-    const s = this.estado, antes = s.cast; s.fase = 'papeis'; s.votacao = null; this.auto = false; this.takes.clear();
+    const s = this.estado, antes = s.cast; s.fase = 'papeis'; if (!dubla(s.modo)) s.modo = 'normal'; s.votacao = null; this.auto = false; this.takes.clear();
     s.cast = Object.fromEntries(this.cena.chars.map((c) => [c.name, antes[c.name] || []]));
     this.sync(); // começa vazio: cada um escolhe o seu
   }
@@ -282,12 +320,26 @@ class Sala extends EventTarget {
   irGravar() {
     const s = this.estado; s.fase = 'gravar'; s.refeito = null; s.fim = null; s.rodada++; this.takes.clear();
     for (const p of s.players) Object.assign(p, { pronto: false, feitas: 0, total: this.linhasDe(p.id).length });
+    // O sorteio é do dono e vai junto com o estado: todo mundo vê o mesmo roteiro.
+    s.roteiro = roteiroDe(s.modo, this.cena.lines, (l) => s.cast[l.char]?.length);
     this.sync();
   }
+  // ---------- Telefone sem fio: cada um imita quem veio antes ----------
+  irTelefone() {
+    const s = this.estado, ids = s.players.filter((p) => p.on).map((p) => p.id); if (ids.length < 3 || !this.cena) return;
+    s.fase = 'telefone'; s.modo = 'telefone'; s.rodada++; s.votacao = null; this.takes.clear(); s.tel = montarTelefone(ids, this.cena.lines); this.sync();
+  }
+  /** Todos gravaram (ou o dono mandou seguir): as correntes andam um lugar. */
+  conferirTelefone(forcar) {
+    const s = this.estado, g = s?.tel; if (s?.fase !== 'telefone' || g.etapa !== 'gravar') return;
+    const falta = s.players.some((p) => presente(p) && correnteDe(g, p.id) >= 0 && !g.feitos[correnteDe(g, p.id) + ':' + g.r]); if (falta && !forcar) return;
+    if (g.r + 1 < g.ordem.length) g.r++; else g.etapa = 'ouvir'; this.sync();
+  }
+  irCorrente(c) { const g = this.estado.tel; if (g?.etapa !== 'ouvir' || !(c in g.falas)) return; g.c = c; this.sync(); }
   // ---------- Papagaio: todo mundo imita a mesma fala ----------
   irPapagaio(quantas = ajustes.falasPapagaio) {
     const s = this.estado, boas = this.cena.lines.filter((l) => l.dur > .5 && l.dur < 7), ls = (boas.length ? boas : this.cena.lines).map((l) => l.i).sort(() => Math.random() - .5).slice(0, quantas);
-    s.fase = 'papagaio'; s.rodada++; s.votacao = null; this.takes.clear(); s.pg = { falas: ls, r: 0, etapa: 'ouvir', notas: {}, soma: {} }; this.sync();
+    s.fase = 'papagaio'; s.modo = 'papagaio'; s.rodada++; s.votacao = null; this.takes.clear(); s.pg = { falas: ls, r: 0, etapa: 'ouvir', notas: {}, soma: {} }; this.sync();
   }
   conferirPapagaio(forcar) {
     const s = this.estado, g = s.pg; if (s.fase !== 'papagaio' || g.etapa !== 'ouvir') return;
@@ -297,7 +349,7 @@ class Sala extends EventTarget {
   }
   seguirPapagaio() { const g = this.estado.pg; if (g?.etapa !== 'mostrar') return; this.takes.clear(); if (g.r + 1 >= g.falas.length) g.etapa = 'fim'; else { g.r++; g.etapa = 'ouvir'; g.notas = {}; } this.sync(); }
   acabarPapagaio() { this.takes.clear(); this.estado.pg.etapa = 'fim'; this.sync(); }
-  voltarSala() { this.estado.players.filter((p) => !p.on).forEach((p) => this.tirar(p.id)); this.estado.fase = 'sala'; this.takes.clear(); this.sync(); }
+  voltarSala() { this.estado.fase = 'sala'; this.estado.players.filter((p) => !p.on).forEach((p) => this.tirar(p.id)); this.takes.clear(); this.sync(); }
   play(versao) { const m = { t: 'play', versao }; this.transmitir(m); this.avisar('play', m); }
   async mandarMod(c, key) { if (c.mandando === key) return; c.mandando = key; try { await this.mandarAgora(c, key); } finally { c.mandando = null; } }
   async mandarAgora(c, key) {
@@ -315,7 +367,7 @@ class Sala extends EventTarget {
   aplicar(m) {
     if (!m || !this.ativa) return;
     if (m.t === 'estado') {
-      const nova = m.estado.rodada !== this.estado.rodada || !['gravar', 'assistir', 'papagaio'].includes(m.estado.fase);
+      const nova = m.estado.rodada !== this.estado.rodada || !COM_TAKES.includes(m.estado.fase);
       if (nova) this.takes.clear();
       this.estado = m.estado; this.mudou();
     } else if (m.t === 'take') this.takes.set(m.pid + ':' + m.i, m);

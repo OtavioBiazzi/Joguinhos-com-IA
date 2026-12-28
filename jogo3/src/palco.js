@@ -20,7 +20,7 @@ export class Palco {
   constructor(classe = 'palco', escala = 1) {
     if (classe && leve()) escala = Math.min(escala, .75);
     this.canvas = Object.assign(document.createElement('canvas'), { width: W * escala, height: H * escala, className: classe });
-    this.g = this.canvas.getContext('2d'); this.g.scale(escala, escala); this.tamanho = 1; this.imgs = new Map(); this.relogio = null; this.legenda = null; this.t = 0;
+    this.g = this.canvas.getContext('2d'); this.g.scale(escala, escala); this.tamanho = 1; this.imgs = new Map(); this.fundos = new Map(); this.relogio = null; this.legenda = null; this.t = 0;
     this.pulo = 0;
     // Tocando, redesenha no ritmo do vídeo. Parado, só enquanto a imagem ainda pode mudar e, de resto, de vez em quando.
     this.vivoAte = 0; let ult = 0; this.solta = laco(() => !classe ? 60 : leve() ? 24 : this.ogv ? 30 : 60, (t) => { if (!this.relogio && classe && t > this.vivoAte && t - ult < 400) return; ult = t; this.quadro(); });
@@ -89,7 +89,7 @@ export class Palco {
     if (t < 0) this.espera = setTimeout(() => { if (this.relogio === relogio) this.rodar(); }, -t * 1000 + 100); else this.rodar();
   }
   rodar() { this.folga = 2500; this.pulo = performance.now(); if (this.video) { this.video.playbackRate = 1; Promise.resolve(this.video.play()).catch(() => {}); } }
-  parar() { if (this.relogio) this.t = this.relogio(); this.relogio = null; this.video?.pause(); }
+  parar() { if (this.relogio) this.t = this.relogio() || this.t; this.relogio = null; this.video?.pause(); }
   fonte() { return this.ogv ? this.video?.querySelector('canvas') : this.video; }
   quadro() {
     const { g, video: v } = this;
@@ -110,14 +110,18 @@ export class Palco {
     } else if (this.cena) {
       const l = this.cena.lines.findLast((x) => x.times[0] <= this.t + .3) || this.cena.lines[0], im = this.imgs.get(l.image);
       if (im) {
-        g.save(); g.filter = 'blur(28px) brightness(.45)'; const k = Math.max(W / im.width, H / im.height) * 1.1;
-        g.drawImage(im, (W - im.width * k) / 2, (H - im.height * k) / 2, im.width * k, im.height * k); g.restore();
+        g.drawImage(this.fundoDe(im), 0, 0, W, H);
         this.encaixar(im, im.width, im.height, .9 + Math.min(.06, Math.max(0, this.t - l.times[0]) * .012));
       }
     }
     // A tela mostra a cena limpa; o vídeo que vai pro arquivo sai de outra, com o que a pessoa escolheu por cima.
     const abrindo = this.abertura && this.relogio && this.t < 0; if (abrindo) this.creditos(g, this.abertura, this.t);
     if (this.copia) { const c = this.copia; c.drawImage(this.canvas, 0, 0, W, H); if (this.relogio && !abrindo) { if (this.legenda) this.legendar(c, this.legenda(this.t)); if (this.nome) this.etiqueta(c, this.nome(this.t)); } }
+  }
+  // Desfocar pesa: cada imagem é desfocada uma vez, pequena, e depois só é copiada.
+  fundoDe(im) {
+    let c = this.fundos.get(im); if (c) return c; c = Object.assign(document.createElement('canvas'), { width: W / 4, height: H / 4 }); const g = c.getContext('2d'), k = Math.max(c.width / im.width, c.height / im.height) * 1.1;
+    g.filter = 'blur(7px) brightness(.45)'; g.drawImage(im, (c.width - im.width * k) / 2, (c.height - im.height * k) / 2, im.width * k, im.height * k); this.fundos.set(im, c); return c;
   }
   /** Canvas do arquivo exportado. */
   exportar() { const c = Object.assign(document.createElement('canvas'), { width: this.canvas.width, height: this.canvas.height }); this.copia = c.getContext('2d'); this.copia.scale(c.width / W, c.height / H); this.saida = c; return c; }

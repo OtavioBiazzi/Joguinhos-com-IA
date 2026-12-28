@@ -1,5 +1,5 @@
 // Editor de vídeo: linha do tempo com a imagem, a voz de cada pessoa, a voz original e o som de fundo separados.
-import { h, btn, put, toast, trazer, modal, perguntar, fmtTime, saveFile, fotos } from '../ui.js';
+import { h, btn, put, toast, trazer, modal, perguntar, fmtTime, fotos, avisoAba } from '../ui.js';
 import { ajustes, salvar } from '../ajustes.js';
 import { painelVoz, escolha } from './voz.js';
 import { acordar, ctx, picos } from '../audio.js';
@@ -8,6 +8,8 @@ import { baixarMod, carregarCena } from '../mods.js';
 import { dubs, packs } from '../banco.js';
 import { sala } from '../sala.js';
 import { telaCheia, volume } from '../player.js';
+import { baixarVideo } from '../comprimir.js';
+import { legendaDe } from '../traduzir.js';
 
 const CAB = 190, MIN = 2 / FPS, QUADRO = 1 / FPS;
 const relogio = (t) => { const q = Math.round(t * FPS); return `${fmtTime(Math.floor(q / FPS))}:${String(q % FPS).padStart(2, '0')}`; };
@@ -19,7 +21,7 @@ export function projetoDa(cena, v) {
   const takes = [], ids = new Set();
   for (const l of cena.lines) { const pid = sala.ator(l.char, v), t = pid && sala.take(l, v); if (!t) continue; ids.add(pid); takes.push({ i: l.i, pid, pcm: t.pcm, rate: t.rate, offset: t.offset, fx: t.fx || '', aj: t.aj || null }); }
   const gente = sala.estado.players.filter((p) => ids.has(p.id)).map(({ id, name, color, face, bx, by, bs, bocaFoto, foto }) => ({ id, name, color, face, bx, by, bs, bocaFoto, foto: foto ?? fotos.get(id) }));
-  return { takes, gente };
+  return { takes, gente, roteiro: cena.roteiro || null };
 }
 // Dublagem antiga não tem as vozes separadas: dá pra cortar e mexer no volume do vídeo pronto.
 async function cenaDoVideo(d) {
@@ -33,7 +35,7 @@ export async function editarDublagem(d, aoFechar) {
     await acordar(); let cena, projeto = d.projeto; const it = d.item;
     if (projeto?.takes?.length && it) {
       if (!await packs.get(it.key) && it.gb) await baixarMod(it.gb.mod, it.gb.file, (v) => { aviso.textContent = v >= 1 ? 'Abrindo a cena…' : `A cena não está mais no navegador. Baixando de novo, ${Math.round(v * 100)}%.`; }, { avulso: true });
-      if (await packs.get(it.key)) cena = await carregarCena(it.key, it.sceneId);
+      if (await packs.get(it.key)) { cena = await carregarCena(it.key, it.sceneId); cena.roteiro = projeto.roteiro || null; }
     }
     if (!cena) { cena = await cenaDoVideo(d); projeto = { ...projeto, takes: [], gente: [], ed: projeto?.solto ? projeto.ed : null, solto: true }; }
     if (abort.fim) return cena.liberar?.(); j.close(); return abrirEditor({ cena, projeto, d, aoFechar: () => { cena.liberar?.(); aoFechar?.(); } });
@@ -198,7 +200,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
     }
     if (sel?.k === 'clipe' && x) {
       const l = cena.lines[x.i], len = x.ate - x.de, voz = x.k === 'take';
-      return put(lado, h('h2', x.k === 'fundo' ? nomeFaixa(FUNDO) : l.char), h('p.nota', voz ? nomeFaixa(x.faixa) : x.k === 'orig' ? 'Voz original' : '', l?.caption && h('q', l.caption)),
+      return put(lado, h('h2', x.k === 'fundo' ? nomeFaixa(FUNDO) : l.char), h('p.nota', voz ? nomeFaixa(x.faixa) : x.k === 'orig' ? 'Voz original' : '', l && legendaDe(cena, l) && h('q', legendaDe(cena, l))),
         h('div.acoes', btn(x.mudo ? 'Ligar som' : 'Deixar mudo', { key: 'M', onclick: calar }), btn('Dividir', { key: 'S', onclick: dividir }), btn('Apagar', { key: 'Del', onclick: apagar })),
         regulador('Volume', -30, 18, .5, x.vol || 0, dizDb, (v) => { x.vol = v; }), regulador('Entrada suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fi || 0, seg, (v) => { x.fi = v; }), regulador('Saída suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fo || 0, seg, (v) => { x.fo = v; }),
         voz && painelVoz({ valor: { fx: x.fx, aj: x.aj }, volume: false, mudou: (v) => porVoz(v), alem: escolha('Vale pra', [['fala', 'Só este pedaço'], ['papel', 'Todas de ' + l.char], ['geral', 'Todas de ' + nomeFaixa(x.faixa)]].filter(([k]) => k !== 'papel' || new Set(ed.clipes.filter((c) => c.faixa === x.faixa).map((c) => cena.lines[c.i]?.char)).size > 1), vozEm, (k) => { vozEm = k; if (k !== 'fala') porVoz({ fx: x.fx, aj: x.aj }); }) }));
@@ -212,12 +214,12 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
   // ---------- gerar ----------
   async function gerar() {
     if (gerando) return; if (rodando) pausar(); const c = gerando = new AbortController(), barra = h('i'), diz = h('b', '0%'); let blob;
-    put(cobre, h('div', h('h2', 'Gerando o vídeo'), h('div.barra', barra), h('p', diz, ` Leva ${fmtTime(duracao(ed))}, o tempo do vídeo. Deixe essa aba aberta.`), btn('Cancelar', { onclick: () => c.abort() }))); cobre.hidden = false; el.classList.add('gerando');
+    put(cobre, h('div', h('h2', 'Gerando o vídeo'), h('div.barra', barra), h('p', diz, ` Leva ${fmtTime(duracao(ed))}, o tempo do vídeo.`), avisoAba(), btn('Cancelar', { onclick: () => c.abort() }))); cobre.hidden = false; el.classList.add('gerando');
     try { blob = await M.gerar(ed, (p) => { barra.style.width = p * 100 + '%'; diz.textContent = Math.floor(p * 100) + '%'; }, c.signal); } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'erro'); }
     gerando = null; cobre.hidden = true; el.classList.remove('gerando'); if (morto) return; M.mostrar(ed, 0); if (!blob) return;
-    const ext = blob.type.includes('mp4') ? 'mp4' : 'webm', nome = d.title.replace(/ \(editado\)$/, '') + ' (editado).' + ext; saveFile(blob, nome); toast('Pronto. O vídeo baixou e também está em Minhas dublagens.');
-    try { await dubs.save({ id: `${String(d.id).split('~')[0]}~${Date.now()}`, title: d.title.replace(/ \(editado\)$/, '') + ' (editado)', elenco: d.elenco || gente.map((p) => p.name).join(', '), nome, blob, thumb: d.thumb || '', date: Date.now(), item: d.item || null, ...(projeto.solto ? {} : { projeto: { takes, gente, ed: JSON.parse(foto()) } }) }); }
-    catch { toast('O vídeo baixou, mas não coube em Minhas dublagens.', 'erro'); }
+    const ext = blob.type.includes('mp4') ? 'mp4' : 'webm', nome = d.title.replace(/ \(editado\)$/, '') + ' (editado).' + ext; baixarVideo(blob, nome); toast('Pronto. Também está em Minhas dublagens.');
+    try { await dubs.save({ id: `${String(d.id).split('~')[0]}~${Date.now()}`, title: d.title.replace(/ \(editado\)$/, '') + ' (editado)', elenco: d.elenco || gente.map((p) => p.name).join(', '), nome, blob, thumb: d.thumb || '', date: Date.now(), item: d.item || null, ...(projeto.solto ? {} : { projeto: { takes, gente, roteiro: cena.roteiro || null, ed: JSON.parse(foto()) } }) }); }
+    catch { toast('O vídeo não coube em Minhas dublagens. Baixe agora.', 'erro'); }
   }
 
   // ---------- teclado e laço ----------

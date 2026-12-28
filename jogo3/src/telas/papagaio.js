@@ -5,13 +5,15 @@ import { ajustes, contar } from '../ajustes.js';
 import { ctx, mic, Mistura, acordar, darNota } from '../audio.js';
 import { Palco } from '../palco.js';
 import { sala } from '../sala.js';
+import { abrirModos } from './modos.js';
+import { botaoFilme } from '../filme.js';
 import { laco, leve, pesou } from '../leve.js';
 import { lembreteDiscord, pedirPapagaio } from './sala.js';
 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 export function telaPapagaio() {
   const cena = sala.cena, tela = h('main.papagaio'), palco = new Palco();
-  let est = null, visto = '', dono = null, passo = '', vez = 0, morto = false, mist = null, raf, boca = null, contou = false;
+  let est = null, visto = '', dono = null, passo = '', vez = 0, morto = false, mist = null, raf, boca = null, contou = false, filme = null; const trechos = [];
   const placar = h('aside.turma'), aviso = h('div.grito'), osd = h('div.osd'), fala = h('p.fala'), quem = h('div.vez'), trilho = player(), acoes = h('div.acoes');
   const P = (id) => sala.estado?.players.find((p) => p.id === id), G = () => sala.estado.pg;
   const vivo = (n) => n === vez && !morto;
@@ -49,13 +51,16 @@ export function telaPapagaio() {
   async function mostrar() {
     const n = ++vez, l = cena.lines[G().falas[G().r]], ini = l.times[0]; calar(); vigia = null; aviso.textContent = ''; trilho.fala(l); fala.textContent = l.caption || '';
     for (const [id, nota] of Object.entries(G().notas).sort((a, b) => a[1].total - b[1].total)) {
-      const p = P(id); if (!p) continue; const t = sala.takes.get(id + ':' + l.i); boca = avatar(p, 130, 0); est?.modo('foco', id); dono = id; trilho.passo(3, t ? 'Como ficou: ' + p.name : p.name + ' ficou mudo'); trilho.take(t);
+      const p = P(id); if (!p) continue; const t = sala.takes.get(id + ':' + l.i); if (t) guardar(l, p, t, nota.total); boca = avatar(p, 130, 0); est?.modo('foco', id); dono = id; trilho.passo(3, t ? 'Como ficou: ' + p.name : p.name + ' ficou mudo'); trilho.take(t);
       const num = h('strong.nota-g', '…'); put(quem, boca, h('div', h('b', p.name), h('small', p.bordao)), num); await palco.preparar(ini); if (!vivo(n)) return;
       if (t) await tocar(ini - .1, ini + l.dur + .4, (x) => x === l ? t : null, .4); else await pausa(700); if (!vivo(n)) return;
       dono = null; est?.boca(id, 0); est?.nota(id, nota.total); num.textContent = nota.total; num.classList.add('bate'); boca.abrir(nota.total / 100); num.after(h('small.det', t ? `Ritmo ${nota.ritmo}, tom ${nota.tom}` : 'Ficou mudo')); await pausa(2100); if (!vivo(n)) return;
     }
     boca = null; dono = null; est?.modo('plateia'); put(quem); puxar();
   }
+  // Os takes somem a cada fala nova, então o vídeo da partida junta os trechos conforme eles aparecem.
+  function guardar(linha, p, voz, nota) { if (!trechos.some((x) => x.linha === linha)) trechos.push({ linha, voz: 'original', p: null, nome: 'Original', papel: `Fala ${G().r + 1}`, dur: linha.dur + .4 }); trechos.push({ linha, voz, p, nome: p.name, papel: `Nota ${nota}`, dur: linha.dur + .6 }); }
+  const baixar = () => trechos.length ? filme ||= botaoFilme(() => ({ cena, trechos, modo: 'Papagaio', item: sala.estado.pack })) : null;
   const puxar = () => { puxou = true; put(acoes, sala.anfitriao ? btn(G().r + 1 < G().falas.length ? 'Próxima fala' : 'Ver o pódio', { ic: 'play', kind: 'prim grande', onclick: () => sala.seguirPapagaio() }) : h('p.nota', 'O dono da sala puxa a próxima.')); };
   let puxou = false, eraDono = sala.anfitriao;
   function fim() { enviei = false; vigia = null; trilho.hidden = true; parar.hidden = true;
@@ -69,7 +74,7 @@ export function telaPapagaio() {
       h('div.degraus', [1, 0, 2].filter((i) => l[i]).map((i) => h('div', { class: 'd' + (i + 1) }, avatar(l[i][0], i ? 110 : 160, i ? .3 : 1), h('b', l[i][0].name), h('strong', l[i][1])))),
       fimAcoes(true)));
   }
-  const fimAcoes = () => sala.anfitriao ? h('div.acoes', btn('Jogar de novo', { ic: 'rotate-ccw', kind: 'prim grande', onclick: pedirPapagaio }), btn('Dublar essa cena', { onclick: () => sala.irPapeis() }), btn('Voltar pra sala', { onclick: () => sala.voltarSala() })) : h('p.nota', 'O dono da sala escolhe o que vem agora.');
+  const fimAcoes = () => sala.anfitriao ? h('div.acoes', btn('Jogar de novo', { ic: 'rotate-ccw', kind: 'prim grande', onclick: pedirPapagaio }), btn('Outro modo', { onclick: abrirModos }), baixar(), btn('Voltar pra sala', { onclick: () => sala.voltarSala() })) : h('div.acoes', baixar(), h('p.nota', 'O dono da sala escolhe o que vem agora.'));
   function mudou() { if (!sala.estado?.pg) return; pontos(); esperando(); parar.hidden = !sala.anfitriao || G().etapa === 'fim'; const c = G().etapa + G().r; if (c === passo) { if (eraDono !== sala.anfitriao) { eraDono = sala.anfitriao; if (G().etapa === 'fim') { if (est) put(acoes, fimAcoes()); } else if (puxou) puxar(); } return; } passo = c; puxou = false; eraDono = sala.anfitriao; if (G().etapa === 'fim') fim(); else pronto.then(() => !morto && passo === c && (G().etapa === 'ouvir' ? rodada() : mostrar())); }
   function quadro() {
     if (mist) { ultimo = mist; vigia?.(); trilho.agulha(mist.t - cena.lines[G()?.falas[G().r]]?.times[0]); const a = mist.nivel(); if (boca) boca.abrir(a); if (dono) est?.boca(dono === 'mic' ? sala.pid : dono, dono === 'mic' ? Math.min(1, mic.nivel * 2.2) : a); if (mist.t >= mist.ate) calar(); }
@@ -80,6 +85,6 @@ export function telaPapagaio() {
   const plano = () => { est = null; tela.classList.remove('tres'); cenario.prepend(palco.canvas); };
   const tres = leve() ? Promise.resolve(plano()) : document.fonts.load('900 20px Anybody').then(() => import('../estudio3d.js')).then(({ Estudio }) => { if (morto) return; est = new Estudio(palco.canvas); est.por(cenario); est.desistir = () => { est.fechar(); plano(); pesou(); }; tela.classList.add('tres'); pontos(); }).catch((e) => { console.info('Papagaio sem 3D:', e.message); if (!morto) plano(); });
   const pronto = Promise.all([palco.abrir(cena).catch((e) => toast(e.message, 'erro')), tres]);
-  sala.addEventListener('mudou', mudou); tela.sair = () => { mic.ouvintes.delete(trilho.ouvinte); morto = true; vez++; raf?.(); calar(); est?.fechar(); palco.fechar(); mic.fechar(); sala.removeEventListener('mudou', mudou); };
+  sala.addEventListener('mudou', mudou); tela.sair = () => { mic.ouvintes.delete(trilho.ouvinte); morto = true; vez++; filme?.parar(); raf?.(); calar(); est?.fechar(); palco.fechar(); mic.fechar(); sala.removeEventListener('mudou', mudou); };
   raf = laco(() => leve() ? 30 : 60, quadro); mudou(); return tela;
 }

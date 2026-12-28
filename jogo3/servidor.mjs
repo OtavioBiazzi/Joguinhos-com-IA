@@ -24,4 +24,7 @@ http.createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('404');
   }
+}).on('error', (e) => {
+  console.log(e.code === 'EADDRINUSE' ? `O jogo já está aberto em http://localhost:${PORT}. Pode fechar esta janela.` : 'Não consegui abrir o servidor: ' + e.message);
+  process.exitCode = 1;
 }).listen(PORT, '127.0.0.1', () => console.log(`Jogo aberto em http://localhost:${PORT}`));

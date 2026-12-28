@@ -1,5 +1,5 @@
-// Versão menor do vídeo, pra caber no Discord. Toca o vídeo mudo por dentro e grava de novo com menos qualidade.
-import { h, btn, modal, put, toast, saveFile, fmtSize, fmtTime } from './ui.js';
+// Menu de baixar vídeo e a versão menor, pra caber no Discord. Toca o vídeo mudo por dentro e grava de novo com menos qualidade.
+import { h, btn, modal, put, toast, saveFile, fmtTime, avisoAba } from './ui.js';
 import { ctx, acordar } from './audio.js';
 
 const FORMATOS = ['video/mp4;codecs=avc1.4d002a,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
@@ -21,21 +21,32 @@ async function regravar(blob, taxa, anda, sinal) {
   } finally { v.removeAttribute('src'); URL.revokeObjectURL(url); }
 }
 const duracaoDe = async (blob) => { await acordar(); return (await ctx().decodeAudioData(await blob.arrayBuffer())).duration; };
-export function baixarPraDiscord(blob, nome) {
-  let corta = null; const corpo = h('div'), d = modal('Baixar pro Discord', [corpo]); d.addEventListener('close', () => corta?.abort());
-  const salvar = (b, sufixo) => { saveFile(b, nome.replace(/(\.\w+)$/, `${sufixo}.${b.type.includes('mp4') ? 'mp4' : 'webm'}`)); d.close(); toast(`Salvei com ${(b.size / 1e6).toFixed(1).replace('.', ',')} MB`); };
-  async function fazer(mb) {
-    const teto = mb * 1e6; if (blob.size <= teto) return salvar(blob, ''); corta = new AbortController(); const meu = corta, bar = h('i'), txt = h('p.nota', 'Preparando…'); put(corpo, h('div.barra.larga', bar), txt, h('div.acoes', btn('Cancelar', { onclick: () => d.close() })));
+const LEVE = 1.9e6, mega = (b) => (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' MB';
+/** Menu de baixar, igual em todos os modos: do jeito que saiu, comprimido, ou apertado pro Discord. */
+export function baixarVideo(blob, nome) {
+  let corta = null; const corpo = h('div.baixar'), d = modal('Baixar vídeo', [corpo]); d.addEventListener('close', () => corta?.abort());
+  const medida = duracaoDe(blob).catch(() => 0);
+  const salvar = (b, sufixo = '') => { saveFile(b, nome.replace(/(\.\w+)?$/, `${sufixo}.${b.type.includes('mp4') ? 'mp4' : 'webm'}`)); d.close(); toast(`Baixei com ${mega(b.size)}`); };
+  /** `teto` em bytes, ou 0 pra só comprimir. */
+  async function fazer(teto, sufixo) {
+    if (teto && blob.size <= teto) return salvar(blob); const meu = corta = new AbortController(), bar = h('i'), txt = h('p.nota', 'Preparando…'); put(corpo, h('div.barra.larga', bar), txt, avisoAba(), h('div.acoes', btn('Cancelar', { onclick: () => { meu.abort(); escolher(); } })));
     try {
-      const dur = await duracaoDe(blob); let taxa = teto * 8 / dur * .88;
+      const dur = await medida; if (!dur) throw new Error('Não consegui ler esse vídeo pra comprimir.'); let taxa = teto ? Math.min(5e6, teto * 8 / dur * .88) : LEVE, menor = null;
       // O gravador do navegador não acerta o tamanho na mosca: se passou, refaz com a conta corrigida.
-      for (let vez = 0; vez < 3; vez++) {
-        const b = await regravar(blob, taxa, (p) => { bar.style.width = p * 100 + '%'; txt.textContent = `${vez ? 'Ainda passou do limite, apertando mais. ' : ''}Faltam ${fmtTime(dur * (1 - p))}. Deixe essa aba aberta.`; }, meu.signal);
-        if (!b || meu.signal.aborted) return; if (b.size <= teto) return salvar(b, ` (${mb} MB)`); taxa *= teto / b.size * .9;
+      for (let vez = 0; vez < (teto ? 3 : 1); vez++) {
+        const b = await regravar(blob, taxa, (p) => { bar.style.width = p * 100 + '%'; txt.textContent = `${vez ? 'Ainda passou do limite, apertando mais. ' : ''}Faltam ${fmtTime(dur * (1 - p))}.`; }, meu.signal);
+        if (!b || meu.signal.aborted) return; if (!teto || b.size <= teto) return salvar(b.size < blob.size ? b : blob, sufixo); if (!menor || b.size < menor.size) menor = b; taxa *= teto / b.size * .9;
       }
-      throw new Error(`Essa cena é longa demais pra caber em ${mb} MB`);
+      put(corpo, h('p', `Não deu pra chegar em ${mega(teto)}. O menor que consegui ficou com ${mega(menor.size)}.`), h('div.acoes', btn('Baixar assim mesmo', { kind: 'prim', onclick: () => salvar(menor, sufixo) }), btn('Voltar', { onclick: escolher })));
     } catch (e) { if (!meu.signal.aborted) put(corpo, h('p.erro', e.message), h('div.acoes', btn('Voltar', { onclick: escolher }))); }
   }
-  function escolher() { put(corpo, h('p', `O vídeo tem ${fmtSize(blob.size)}. Comprimir leva o tempo da cena, e quanto mais longa, mais a qualidade cai.`), h('div.acoes', btn('Até 10 MB', { kind: 'prim', title: 'Limite do Discord grátis', onclick: () => fazer(10) }), btn('Até 20 MB', { onclick: () => fazer(20) }))); }
+  async function escolher() {
+    const opcao = (nome, texto, fn) => h('button.opcao-baixar', { type: 'button', onclick: fn }, h('b', nome), h('span', texto)), cabe = blob.size <= 2e7;
+    const leve = opcao('Comprimido', 'Bem menor, com um pouco menos de qualidade', () => fazer(0, ' (comprimido)'));
+    put(corpo, opcao('Normal', `${mega(blob.size)}, com toda a qualidade. Baixa na hora`, () => salvar(blob)), leve,
+      opcao('Discord', cabe ? 'Já tem menos de 20 MB. Baixa na hora' : 'Aperta até caber em 20 MB. Cena muito longa pode não caber', () => fazer(2e7, ' (Discord)')),
+      blob.size > 1e7 && h('p.nota', 'Sem Nitro, o Discord só aceita 10 MB. ', btn('Tentar em 10 MB', { kind: 'mini', onclick: () => fazer(1e7, ' (Discord 10 MB)') })));
+    const dur = await medida; if (!dur || !leve.isConnected) return; const fica = LEVE * dur / 8, vale = fica < blob.size * .8; leve.disabled = !vale; leve.lastChild.textContent = vale ? `Uns ${mega(fica)}, com um pouco menos de qualidade. Leva ${fmtTime(dur)}` : 'Esse vídeo já é leve, não dá pra ganhar mais';
+  }
   escolher();
 }

@@ -17,6 +17,10 @@ Para rodar no seu PC, abra `jogar.bat` (precisa do Node.js) e deixe a janela pre
 5. **Editar vídeo** (opcional): linha do tempo com a imagem, a voz de cada pessoa, a voz original e o som de fundo separados. Corta, muda a ordem, mexe em volume, entrada e saída suave, efeito e tom. Atalhos no botão Atalhos: K toca, J e L pulam 5 segundos, setas pulam 1, vírgula e ponto andam um quadro, S divide. Mandar pra sala passa os cortes pra galera, e cada um gera o vídeo no próprio PC. Também abre em Minhas dublagens.
 
 ## Outros modos e opções
+O dono escolhe o modo na sala, ou em Outro modo no fim da cena.
+- **Improviso**: some a fala original e a legenda, e cada um inventa a sua.
+- **Roteiro trocado**: as legendas vêm embaralhadas entre as falas. No fim, "O que era pra ser" mostra a troca.
+- **Telefone sem fio** (3 ou mais): cada um ouve só quem veio antes e imita. No fim a sala ouve cada corrente, do original até o último. Quanto mais gente, mais rodadas.
 - **Papagaio**: em vez de dublar, todo mundo imita a mesma fala e ganha nota de ritmo e tom. A onda da fala aparece com uma linha correndo, tem contagem de 3 segundos e a sua voz é desenhada por cima. O dono escolhe quantas falas jogar e pode parar no meio.
 - **Criar cena**: corte um vídeo seu ou do Internet Archive (até 3 min 30 s), segure F enquanto alguém fala e salve. Aceita legenda .srt, .vtt e .ass.
 - **Perfil**: ponha uma foto do PC, enquadre com zoom e, se quiser, arraste a boca pra cima dela. Clique em alguém pra ver o cartão dele.
@@ -33,7 +37,8 @@ Use fone. O microfone liga sozinho na gravação, e em Configurações > Som dá
 - **Download lento**: o jogo puxa de até 4 servidores do GameBanana ao mesmo tempo e larga os lentos ou travados. Se ficar parado, tem o botão Trocar servidor, e a cena também pode vir direto do dono da sala. Depois de 12 segundos sem andar ele tenta isso sozinho.
 - **O dono saiu**: outra pessoa assume a sala sozinha, com o mesmo código. O dono também pode passar a sala pra alguém em Tornar dono.
 - **Travando**: em Configurações, Vídeo, dá pra ligar o modo leve. Sem aceleração de hardware no navegador ele liga sozinho.
-- **Mandar no Discord**: Baixar pro Discord comprime o vídeo pra caber em 10 ou 20 MB.
+- **Mandar no Discord**: em Baixar vídeo, a opção Discord tenta caber em 20 MB, ou em 10 MB pra quem não tem Nitro. Cena muito longa pode não caber.
+- **Vídeo saiu falhado ou parou**: fique na aba até acabar. Trocar de aba ou minimizar a janela atrapalha a gravação do vídeo.
 - **Mod não baixa**: baixe na página do mod e arraste o .zip, .rar ou .7z para Cenas.
 - **Amigo não conecta**: algumas redes (faculdade, 4G) bloqueiam conexão direta. Dá para usar outro servidor em `src/config.js`.
 - **O anfitrião não pode fechar a aba**: a sala vive no navegador dele.
@@ -43,6 +48,9 @@ Use fone. O microfone liga sozinho na gravação, e em Configurações > Som dá
 |---|---|
 | `src/telas/` | Uma tela por arquivo |
 | `src/sala.js` | Sala online e regras da partida |
+| `src/modos.js` | Regras dos modos, sem tela. Teste: `node --test test/modos.test.js` |
+| `src/filme.js` | Vídeo do Telefone sem fio e do Papagaio |
+| `src/player.js` | Player de vídeo |
 | `src/gamebanana.js` | Busca e download |
 | `src/bandeja.js` | Downloads e pedidos no canto da tela |
 | `src/edicao.js`, `src/telas/editor.js` | Editor de vídeo |
@@ -51,7 +59,7 @@ Use fone. O microfone liga sozinho na gravação, e em Configurações > Som dá
 | `src/mods.js` | Leitura dos mods |
 | `src/estudio3d.js` | Palco 3D do Papagaio |
 | `src/leve.js` | Modo leve e ritmo de desenho |
-| `src/comprimir.js` | Vídeo menor pro Discord |
+| `src/comprimir.js` | Menu de baixar e vídeo menor |
 | `src/conversa.js` | Chat de voz |
 | `src/arquivo.js` | Internet Archive |
 | `src/audio.js`, `src/palco.js` | Gravação, mistura e vídeo |

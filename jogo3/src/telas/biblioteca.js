@@ -4,6 +4,7 @@ import { baixarMod, importarArquivo, espiar } from '../mods.js';
 import { vozesDe, vozesSabidas, anotarVozes } from '../vozes.js';
 import { packs } from '../banco.js';
 import { acordar } from '../audio.js';
+import { OCUPADA } from '../modos.js';
 import { sala } from '../sala.js';
 import { ir } from '../rotas.js';
 import { comNome, criarSala } from './inicio.js';
@@ -33,7 +34,7 @@ const vozes = (c) => `${plural(c.papeis, 'voz', 'vozes')}, ${plural(c.falas, 'fa
 const avisoGrande = (t) => perguntar('Essa cena é das grandes', `São ${fmtSize(t)}. Vai demorar mais, e quem estiver na sala também precisa baixar e ter esse espaço livre no PC. Dá pra ir fazendo outra coisa enquanto baixa.`, 'Baixar mesmo assim', 'Escolher outra');
 // Lista de cenas de um mod. Funciona até antes de baixar: a sala baixa pra todo mundo ao mesmo tempo.
 function cenas(meta, ao) {
-  let escolhida = meta.scenes[0]; const s = sala.estado, livre = s && (jaVale || !['gravar', 'papagaio'].includes(s.fase)), elenco = h('div.vozes'), direto = sala.anfitriao || s?.regras.filaLivre;
+  let escolhida = meta.scenes[0]; const s = sala.estado, livre = s && (jaVale || !OCUPADA.includes(s.fase)), elenco = h('div.vozes'), direto = sala.anfitriao || s?.regras.filaLivre;
   const usar = (fn) => async () => { if (meta.previa && meta.size > GRANDE && !await avisoGrande(meta.size)) return; ao(); await fn(); };
   const contar = () => put(elenco, escolhida.elenco?.length ? escolhida.elenco.map(([n, q]) => h('span', h('b', n), ' ', plural(q, 'fala', 'falas'))) : null); contar();
   const lista = h('div.cenas', meta.scenes.map((c, i) => h('label', h('input', { type: 'radio', name: 'cena', checked: !i, onchange: () => { escolhida = c; contar(); } }), c.thumb || meta.scenes.length === 1 && meta.thumb ? h('img', { src: c.thumb || meta.thumb, alt: '', loading: 'lazy' }) : h('span.sem-capa', c.tipo === 'falas' ? 'só voz' : 'vídeo'), h('span', h('b', c.title), h('small', vozes(c))))));
@@ -107,7 +108,7 @@ export function biblioteca() {
       const fs = await arquivos(m.id); if (fs.length !== 1) return await abrirMod(m);
       const meta = (await packs.get('gb:' + fs[0].id)) || await espiar(m, fs[0]).catch(() => null); if (!meta || meta.scenes.length !== 1) return await abrirMod(m);
       const s = sala.estado, A = sala.anfitriao, c = meta.scenes[0];
-      const gravando = ['gravar', 'papagaio'].includes(s.fase);
+      const gravando = OCUPADA.includes(s.fase);
       const agora = A && (jaVale || (!s.pack && !gravando)), quanto = [c.papeis && plural(c.papeis, 'voz', 'vozes'), c.falas && plural(c.falas, 'fala', 'falas'), meta.size && fmtSize(meta.size)].filter(Boolean).join(', ');
       const conf = (titulo, sim, mais = '') => perguntar(titulo, `${c.title}${quanto ? ': ' + quanto : ''}. ${meta.previa && meta.size > GRANDE ? 'É das grandes, vai demorar pra baixar. ' : ''}${mais}`, sim);
       if (agora) { if (!await conf(s.pack ? 'Trocar pra essa cena?' : 'Dublar essa cena?', s.pack ? 'Trocar agora' : 'Dublar essa', gravando ? 'O que a galera já gravou na cena de agora se perde.' : 'Começa a baixar pra todo mundo da sala.')) return; if (!sala.ativa) return; sala.escolherCena(meta, c); return fecharCatalogo(); }

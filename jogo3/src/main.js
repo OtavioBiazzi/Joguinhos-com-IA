@@ -6,6 +6,9 @@ import { rota, ir } from './rotas.js';
 import { inicio, entrarSala } from './telas/inicio.js';
 import { abrirConfig } from './telas/config.js';
 import { telaPapagaio } from './telas/papagaio.js';
+import { telaTelefone } from './telas/telefone.js';
+import { comecar } from './telas/modos.js';
+import { COM_TAKES } from './modos.js';
 import { conversa, alternar } from './conversa.js';
 import { criar } from './telas/criar.js';
 import { biblioteca, abrirCatalogo, fecharCatalogo } from './telas/biblioteca.js';
@@ -15,7 +18,7 @@ import { telaAssistir } from './telas/assistir.js';
 import { ligarBandeja } from './bandeja.js';
 import { dublagens } from './telas/dublagens.js';
 
-const FASES = { sala: ['Sala', telaSala], papeis: ['Papéis', telaPapeis], gravar: ['Gravar', telaGravar], assistir: ['Assistir', telaAssistir], papagaio: ['Papagaio', telaPapagaio] };
+const FASES = { sala: ['Sala', telaSala], papeis: ['Papéis', telaPapeis], gravar: ['Gravar', telaGravar], assistir: ['Assistir', telaAssistir], papagaio: ['Papagaio', telaPapagaio], telefone: ['Telefone sem fio', telaTelefone] };
 const LIVRES = { inicio, biblioteca, dublagens, criar };
 const topo = document.querySelector('#topo'), palco = document.querySelector('#tela');
 let atual = null, chave = '';
@@ -26,18 +29,21 @@ async function irEtapa(k) {
   const on = s.players.filter((p) => p.on), daqui = s.fase + s.rodada, vale = () => sala.ativa && sala.estado.fase + sala.estado.rodada === daqui;
   if (k !== 'sala' && !s.pack) return toast('Escolha uma cena primeiro.');
   if (k !== 'sala' && (!sala.cena || !on.every((p) => p.prog >= 1))) return toast('A cena ainda está baixando pra galera.');
+  if (k === 'papagaio' || k === 'telefone') return comecar();
   if (k === 'assistir') {
     if (s.fase !== 'gravar' || !sala.takes.size) return toast('Gravem as falas antes de assistir.');
     if (await perguntar('Encerrar a gravação e assistir?', 'O que já foi gravado entra na cena. As falas que faltam ficam com a voz original.', 'Encerrar e assistir', 'Continuar gravando') && vale()) sala.irAssistir(); return;
   }
   if (s.fase === 'gravar' && sala.takes.size && !await perguntar('Sair da gravação?', 'O que a galera já gravou nesta cena se perde.', 'Sair da gravação', 'Continuar gravando')) return;
+  const jogando = s.fase === 'papagaio' && s.pg.etapa !== 'fim' || s.fase === 'telefone' && s.tel.etapa === 'gravar';
+  if (jogando && !await perguntar('Parar o jogo?', 'Para pra todo mundo da sala, e o que já foi gravado se perde.', 'Parar e voltar', 'Continuar jogando')) return;
   if (!vale()) return; if (k === 'sala') return sala.voltarSala(); if (k === 'papeis') return sala.irPapeis();
   if (!Object.values(s.cast).flat().length) { if (s.fase !== 'papeis') sala.irPapeis(); return toast('Antes de gravar, alguém precisa pegar um papel.'); }
   if (s.fase === 'assistir' && !await perguntar('Gravar tudo de novo?', 'Todo mundo grava a cena inteira outra vez, com os mesmos papéis. O vídeo pronto continua em Minhas dublagens.', 'Gravar de novo')) return;
   if (vale()) sala.irGravar();
 }
 function cabecalho() {
-  const s = sala.estado, nomes = s?.fase === 'papagaio' ? ['sala', 'papagaio'] : ['sala', 'papeis', 'gravar', 'assistir'], n = s ? nomes.indexOf(s.fase) : -1;
+  const s = sala.estado, nomes = s && (['papagaio', 'telefone'].includes(s.fase) || s.fase === 'sala' && ['papagaio', 'telefone'].includes(s.modo)) ? ['sala', s.fase === 'sala' ? s.modo : s.fase] : ['sala', 'papeis', 'gravar', 'assistir'], n = s ? nomes.indexOf(s.fase) : -1;
   put(topo, h('button.marca', { onclick: () => { if (!sala.ativa) ir('inicio'); }, 'aria-label': 'Dublaí, início' }, 'Dublaí'),
     sala.ativa ? h('ol.passos', nomes.map((k, i) => h('li', { class: i < n ? 'foi' : i === n ? 'agora' : '' }, h('button', { 'aria-current': i === n ? 'step' : null, onclick: (e) => { e.currentTarget.blur(); irEtapa(k); } }, FASES[k][0])))) : h('nav', [['inicio', 'Início'], ['biblioteca', 'Cenas'], ['criar', 'Criar cena'], ['dublagens', 'Minhas dublagens']].map(([k, t]) => h('button', { 'aria-current': chave === k ? 'page' : null, onclick: () => ir(k) }, t))),
     h('div.topo-fim', conversa.ligada && btn(conversa.gravando ? 'Mudo na gravação' : conversa.semMic ? 'Sem microfone' : conversa.mudo ? 'Você está mudo' : 'Falando na sala', { kind: 'mini voz' + (conversa.gravando || conversa.mudo || conversa.semMic ? '' : ' aberta'), disabled: conversa.gravando || conversa.semMic, title: 'Ligar ou mutar seu microfone', onclick: () => { alternar(); cabecalho(); } }),
@@ -48,14 +54,14 @@ function cabecalho() {
 }
 function mostrar(nova, f) {
   if (chave !== nova) { atual?.sair?.(); chave = nova; atual = f(); put(palco, atual); scrollTo(0, 0); dispatchEvent(new Event('tela')); }
-  document.body.classList.toggle('escuro', /^(gravar|assistir|espera|papagaio)/.test(nova));
+  document.body.classList.toggle('escuro', /^(gravar|assistir|espera|papagaio|telefone)/.test(nova));
   cabecalho();
 }
 function porFase() {
   const s = sala.estado; if (!s) return;
   // A cena pode ainda estar carregando pra quem entrou no meio.
-  if (['gravar', 'assistir', 'papagaio'].includes(s.fase) && !sala.cena) return mostrar('espera' + s.pack?.key, telaEspera);
-  mostrar(s.fase + (['gravar', 'assistir', 'papagaio'].includes(s.fase) ? s.rodada : ''), FASES[s.fase][1]);
+  if (COM_TAKES.includes(s.fase) && !sala.cena) return mostrar('espera' + s.pack?.key, telaEspera);
+  mostrar(s.fase + (COM_TAKES.includes(s.fase) ? s.rodada : ''), FASES[s.fase][1]);
 }
 let fase = '';
 sala.addEventListener('mudou', () => {

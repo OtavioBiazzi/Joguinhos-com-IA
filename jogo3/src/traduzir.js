@@ -1,8 +1,10 @@
 // Tradução das legendas com o tradutor que já vem no Chrome do PC: roda na máquina de cada um, sem mandar nada pra fora.
 import { ajustes } from './ajustes.js';
+import { falaDoTexto } from './modos.js';
 export const temTradutor = 'Translator' in self && 'LanguageDetector' in self;
 const PARA = 'pt', feitas = new WeakMap();
-export const legendaDe = (cena, l) => (ajustes.traduzir && feitas.get(cena)?.get(l.i)) || l.caption;
+/** O texto que essa fala mostra: o dela, o de outra (Roteiro trocado) ou nenhum (Improviso). */
+export const legendaDe = (cena, l) => { const de = falaDoTexto(cena, l); return de ? (ajustes.traduzir && feitas.get(cena)?.get(de.i)) || de.caption : ''; };
 /** Traduz a cena toda. A primeira vez de cada idioma precisa de um clique, porque o Chrome baixa o pacote. */
 export async function traduzirCena(cena, aviso = () => {}) {
   if (feitas.has(cena)) return feitas.get(cena).size ? 'pronta' : 'ja';

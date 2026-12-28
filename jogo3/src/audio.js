@@ -121,7 +121,10 @@ export const nomeFx = (fx) => limparFx(fx).split('+').filter(Boolean).map((k) =>
 // Ajuste fino da voz: [chave, nome, mínimo, máximo, unidade]
 export const AJUSTE = [['ganho', 'Volume', -18, 18, 'dB'], ['grave', 'Grave', -14, 14, 'dB'], ['agudo', 'Agudo', -14, 14, 'dB'], ['tom', 'Tom', -10, 10, ''], ['eco', 'Eco', 0, 100, '%']];
 export const limparAjuste = (a) => { const o = {}; for (const [k, , min, max] of AJUSTE) { const v = Math.max(min, Math.min(max, Number(a?.[k]) || 0)); if (v) o[k] = v; } return Object.keys(o).length ? o : null; };
-function salao(c, s, curva = 3) { const n = c.sampleRate * s | 0, ir = c.createBuffer(2, n, c.sampleRate), v = c.createConvolver(); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** curva; } v.buffer = ir; return v; }
+// O eco de cada lugar é sempre o mesmo: monta uma vez e todas as falas usam.
+const ecos = new Map();
+function ecoDe(c, s, curva) { const k = s + '|' + curva; if (ecos.has(k)) return ecos.get(k); const n = c.sampleRate * s | 0, ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** curva; } ecos.set(k, ir); return ir; }
+function salao(c, s, curva = 3) { const v = c.createConvolver(); v.buffer = ecoDe(c, s, curva); return v; }
 export function efeito({ fx, aj }, destino) {
   const c = ctx(), osc = []; let saida = destino;
   if (aj) { // vem depois do efeito: grave, agudo, eco e volume, com trava pra não estourar
@@ -168,7 +171,10 @@ export class Mistura {
     this.op = { voz, fundo, original }; this.fundoDe = fundoDe;
   }
   tocar(de = 0, ate = this.cena.fim) {
-    const c = ctx(); this.de = de; this.ate = ate; this.zero = c.currentTime + .12; this.tocando = true;
+    const c = ctx();
+    // Mudar o tom de uma voz pode levar um tempo. Tudo fica pronto antes de marcar a hora de começar, senão as falas entram atrasadas.
+    const vozes = []; for (const l of this.cena.lines) { const v = this.op.voz(l); if (v && l.times.some((t) => t < ate)) vozes.push([l, v, v === 'original' || v.guia ? null : bufferDoTake(v)]); }
+    this.de = de; this.ate = ate; this.zero = c.currentTime + .12; this.tocando = true;
     const por = (buf, t, ganho, destino = this.saida) => {
       const pulo = Math.max(0, de - t);
       if (pulo >= buf.duration || t >= ate) return;
@@ -182,12 +188,10 @@ export class Mistura {
       const g = c.createGain(); g.connect(this.saida); if (this.fundoDe > de) { g.gain.value = 0; g.gain.setValueAtTime(0, this.zero + this.fundoDe - de); g.gain.linearRampToValueAtTime(1, this.zero + this.fundoDe - de + .08); }
       por(this.cena.backing, 0, this.op.fundo, g);
     }
-    for (const l of this.cena.lines) {
-      const v = this.op.voz(l);
-      if (!v) continue;
-      if (v === 'original' || v.guia) { for (const t of l.times) por(l.buffer, t, v.guia || this.op.original, this.vozes); continue; }
+    for (const [l, v, pronto] of vozes) {
+      if (!pronto) { for (const t of l.times) por(l.buffer, t, v.guia || this.op.original, this.vozes); continue; }
       const e = efeito(v, this.vozes); this.limpezas.push(e.parar);
-      for (const t of l.times) por(bufferDoTake(v), t + v.offset, 1, e.ent);
+      for (const t of l.times) por(pronto, t + v.offset, 1, e.ent);
     }
   }
   volume(v) { this.alto.gain.value = v; }
@@ -236,6 +240,9 @@ export async function darNota(original, take) {
   const total = 100 * Math.min(1, (.62 * ritmo + .38 * tom) ** .75); return { total, ritmo: ritmo * 100, tom: tom * 100 };
 }
 
+const desenhos = new WeakMap();
+/** Desenho da onda de um som, calculado uma vez só por tamanho. */
+export function picosDe(buffer, n) { let m = desenhos.get(buffer); if (!m) desenhos.set(buffer, m = new Map()); if (!m.has(n)) m.set(n, picos(buffer.getChannelData(0), n)); return m.get(n); }
 export function picos(data, n) {
   const out = new Float32Array(n), k = data.length / n;
   for (let i = 0; i < n; i++) { let m = 0; for (let j = i * k | 0, f = (i + 1) * k; j < f; j += 4) m = Math.max(m, Math.abs(data[j])); out[i] = m; }

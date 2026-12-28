@@ -86,7 +86,7 @@ export function avatar(p, size = 40, abertura = .55) {
   s.setAttribute('class', 'avatar'); s.setAttribute('aria-hidden', 'true');
   // abrir(0..1) faz a boca acompanhar a voz; a foto fica parada e só a boca é redesenhada
   s.innerHTML = fundoDoRosto(p) + '<g></g>'; const g = s.lastChild;
-  s.abrir = (a) => { g.innerHTML = bocaDoRosto(p, Math.max(0, Math.min(1, a))); };
+  let antes = -1; s.abrir = (a) => { a = Math.round(Math.max(0, Math.min(1, a || 0)) * 32) / 32; const k = [a, p?.face, p?.bx, p?.by, p?.bs, p?.bocaFoto].join(); if (k === antes) return; antes = k; g.innerHTML = bocaDoRosto(p, a); };
   s.abrir(abertura);
   return s;
 }
@@ -122,6 +122,8 @@ export function perguntar(titulo, texto, sim, nao = 'Cancelar') {
 export const fmtSize = (b) => b > 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 export const fmtTime = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+/** Todo vídeo é gravado em tempo real: escondeu a aba, o navegador para de desenhar. */
+export const avisoAba = () => h('p.aviso-aba', { role: 'note' }, h('b', 'Fique nesta aba até acabar.'), ' Trocar de aba ou minimizar a janela estraga o vídeo.');
 export function saveFile(blob, name) {
   const a = h('a', { href: URL.createObjectURL(blob), download: name.replace(/[\\/:*?"<>|]+/g, ' ').trim() });
   a.click();

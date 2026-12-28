@@ -4,7 +4,7 @@ import { ctx } from './audio.js';
 import { sala } from './sala.js';
 
 const chamadas = new Map(); let fluxo = null, abrindo = null, vez = 0;
-export const conversa = { mudo: false, get ligada() { return !!(sala.ativa && sala.modo !== 'solo' && sala.estado?.regras.conversa); }, get gravando() { const s = sala.estado; return s?.fase === 'gravar' || (s?.fase === 'papagaio' && s.pg.etapa === 'ouvir'); }, get semMic() { return !!fluxo?.falso; }, get pessoas() { return chamadas.size; } };
+export const conversa = { mudo: false, get ligada() { return !!(sala.ativa && sala.modo !== 'solo' && sala.estado?.regras.conversa); }, get gravando() { const s = sala.estado; return s?.fase === 'gravar' || (s?.fase === 'papagaio' && s.pg.etapa === 'ouvir') || (s?.fase === 'telefone' && s.tel.etapa === 'gravar'); }, get semMic() { return !!fluxo?.falso; }, get pessoas() { return chamadas.size; } };
 const mutar = () => fluxo?.getAudioTracks().forEach((t) => { t.enabled = !conversa.mudo && !conversa.gravando; });
 export function alternar() { conversa.mudo = !conversa.mudo; mutar(); }
 function abrir() {

@@ -95,6 +95,7 @@ export class Montagem {
     // Saída: faixas → volume geral → escurecer → alto-falante (e o arquivo, atrasado pra casar com a imagem).
     this.saida = c.createGain(); this.fade = c.createGain(); this.alto = c.createGain(); this.alto.gain.value = mudo ? 0 : ajustes.volume; this.saida.connect(this.fade).connect(this.alto).connect(c.destination);
     if (gravarEm) { const at = c.createDelay(1); at.delayTime.value = Math.min(1, atrasoSaida()); this.fade.connect(at).connect(gravarEm); }
+    for (const cl of ed.clipes) if (!cl.mudo) this.buffer(cl); // vozes prontas antes de marcar a hora de começar
     this.de = de; this.zero = c.currentTime + .12; this.faixas = new Map(); const solo = Object.values(ed.faixas).some((f) => f.solo); this.saida.gain.value = db(ed.vol);
     const faixa = (n) => { let g = this.faixas.get(n); if (!g) { const f = ed.faixas[n] || {}; g = c.createGain(); g.gain.value = f.mudo || (solo && !f.solo) ? 0 : db(f.vol); g.connect(this.saida); this.faixas.set(n, g); } return g; };
     for (const cl of ed.clipes) {

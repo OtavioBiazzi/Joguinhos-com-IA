@@ -9,6 +9,8 @@ import { espiar, baixarMod } from '../mods.js';
 import { rostoDe } from './perfil.js';
 import { sortear } from '../gamebanana.js';
 import { sala } from '../sala.js';
+import { seletorModos, comecar, travaModo, rotuloComecar } from './modos.js';
+import { nomeModo } from '../modos.js';
 
 // Fila de próximas cenas: qualquer um pede, o dono comanda, e ela baixa sozinha pra todo mundo.
 export function filaDeCenas() {
@@ -52,9 +54,9 @@ export function telaSala() {
       h('section.cartaz', { class: p ? '' : 'vazio' },
         p ? [p.thumb && h('img', { src: p.thumb.replace(/\/530-90_(?=[^/]+$)/, '/'), alt: '' }), h('div.cartaz-info', h('h2', { 'aria-label': p.title }, justa(quebrar(p.title, 16))), h('p', `${plural(p.papeis, 'papel', 'papéis')} e ${plural(p.falas, 'fala', 'falas')}`, p.author && `. Mod de ${p.author}`), eu?.erro && h('p.erro', eu.erro, ' ', btn('Tentar de novo', { kind: 'mini', onclick: () => sala.carregar() })),
           !todos && h('div.rebobina', on.map((x) => { let f = cargas.get(x.id); if (!f) cargas.set(x.id, f = carregador({ nome: x.name})); f.prog(x.prog, x.erro ? 'Travou' : undefined); return f; })), !todos && socorro(),
+          seletorModos(),
           h('div.acoes', sala.anfitriao ? [
-            h('button.btn.prim.grande', { disabled: !todos || !sala.cena, onclick: () => sala.irPapeis() }, todos ? 'Escolher papéis' : 'Baixando…'),
-            todos && btn('Jogar Papagaio', { kind: 'grande', disabled: !sala.cena, title: 'Todo mundo imita a mesma fala e ganha nota', onclick: pedirPapagaio }),
+            h('button.btn.prim.grande', { disabled: !todos || !sala.cena || !!travaModo(), onclick: () => comecar() }, todos ? rotuloComecar() : 'Baixando…'),
             !todos && btn('Cancelar', { ic: 'x', title: 'Para de baixar pra todo mundo e volta a escolher a cena', onclick: () => { sala.cancelarCena(); toast('Download cancelado'); } }), btn('Trocar', { onclick: () => abrirCatalogo({ ja: true }) }), todos && btn(sorteando ? 'Sorteando…' : 'Surpresa', { disabled: sorteando, onclick: surpresa })] : [h('p.nota', todos ? 'Tudo pronto, o dono da sala já pode começar.' : 'A cena está baixando pra todo mundo…'), btn('Pedir pra trocar', { onclick: () => abrirCatalogo({ ja: true }) })]))]
           : [h('h2', justa(sala.anfitriao ? ['Qual vai ser', 'a de hoje?'] : ['Escolhendo', 'a cena…'])), !sala.anfitriao ? h('div.acoes', btn('Pedir uma cena', { kind: 'prim grande', onclick: () => abrirCatalogo() })) : h('div.acoes', btn('Escolher cena', { kind: 'prim grande', onclick: () => abrirCatalogo({ ja: true }) }), btn(sorteando ? 'Sorteando…' : 'Cena surpresa', { kind: 'grande', disabled: sorteando, onclick: surpresa }))]), filaDeCenas());
   };
@@ -70,7 +72,7 @@ export function telaPapeis() {
     const s = sala.estado; if (!s) return; if (!sala.cena) return put(tela, h('p.nota', 'Carregando a cena…'));
     const quem = Object.fromEntries(s.players.map((p) => [p.id, p])), falas = (id) => sala.linhasDe(id).length, A = sala.anfitriao, sem = s.players.filter((p) => p.on && !falas(p.id));
     put(tela,
-      h('div.titulo', h('h1', 'Quem faz quem?'), h('p', 'Clique nos papéis que você quer. Cada um é de uma pessoa só, e papel vazio fica com a voz original.'),
+      h('div.titulo', h('h1', 'Quem faz quem?'), h('p', s.modo !== 'normal' && h('b', nomeModo(s.modo) + '. '), 'Clique nos papéis que você quer. Cada um é de uma pessoa só, e papel vazio fica com a voz original.'),
         A && h('div.acoes', btn('Distribuir', { title: 'Completa os papéis vazios, dividindo as falas por igual', onclick: () => sala.distribuir() }), btn('Aleatório', { title: 'Sorteia todos os papéis de novo', onclick: () => sala.distribuir(true) }))),
       h('div.elenco', sala.cena.chars.map((c) => { const l = s.cast[c.name] || [], meu = l.includes(sala.pid), ocupado = !meu && quem[l[0]]?.on;
         return h('button.papel', { disabled: ocupado, title: ocupado ? `${quem[l[0]].name} já pegou` : '', 'aria-pressed': String(meu), style: { '--c': meu ? quem[sala.pid]?.color : '' }, onclick: () => sala.agir({ t: 'papel', char: c.name }) },
@@ -96,7 +98,7 @@ function socorro() {
 export function telaEspera() {
   const tela = h('main.espera-tela'), carga = carregador({ nome: 'Baixando a cena' });
   const desenhar = () => {
-    const s = sala.estado, eu = sala.eu; if (!s || !eu) return; carga.prog(eu.prog || 0, eu.erro ? 'Parou' : undefined); const O = { gravar: 'gravando', assistir: 'assistindo', papagaio: 'jogando Papagaio' };
+    const s = sala.estado, eu = sala.eu; if (!s || !eu) return; carga.prog(eu.prog || 0, eu.erro ? 'Parou' : undefined); const O = { gravar: 'gravando', assistir: 'assistindo', papagaio: 'jogando Papagaio', telefone: 'jogando Telefone sem fio' };
     put(tela, h('h1', 'Partida em andamento'), h('p', `A galera está ${O[s.fase] || 'jogando'}${s.pack ? ` ${s.pack.title}` : ''}. Assim que a cena baixar, você acompanha com eles.`), carga, eu.erro && h('p.erro', eu.erro, ' ', btn('Tentar de novo', { kind: 'mini', onclick: () => sala.carregar() })), socorro(),
       h('div.faltam', s.players.filter((p) => p.on && p.id !== sala.pid).map((p) => h('div', h('b', p.name), h('div.barra', h('i', { style: { width: (p.total ? p.feitas / p.total * 100 : 100) + '%' } })), h('small', s.fase === 'gravar' && p.total ? `${p.feitas} de ${p.total}` : 'Na partida')))), filaDeCenas());
   };

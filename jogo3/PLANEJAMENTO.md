@@ -1,0 +1,48 @@
+# Planejamento do Dublaí 1.4
+
+Diagnóstico: a base é boa (salas, troca de dono, editor e download funcionam). O que falta é fechar buracos de corrida e de sala travada, dar um lugar claro pros modos e tirar cliques da gravação. Não precisa refazer do zero.
+
+## 1. Arrumar (bugs)
+- [x] Apertar Espaço logo que a fala acaba mata a gravação nova e troca o take bom por um mudo.
+- [x] Ctrl+P, Ctrl+O e Ctrl+F são engolidos pelos atalhos do jogo.
+- [x] Dono que está de plateia não tem botão pra abrir a dublagem final. *(feito no código, falta testar jogando)*
+- [x] Quem terminou por último sai da sala e ninguém consegue abrir a dublagem final. *(feito no código, falta testar jogando)*
+- [x] Sair logo que o vídeo acaba perde a dublagem e mostra um falso "sem espaço". *(feito no código, falta testar jogando)*
+- [x] Tirar alguém no meio do Papagaio ou da votação deixa a sala esperando por essa pessoa. *(feito no código, falta testar jogando)*
+- [x] Clicar em "Sala" no topo acaba com o Papagaio de todo mundo sem perguntar. *(feito no código, falta testar jogando)*
+- [x] Se a aba ficou escondida, o vídeo não é guardado e ninguém avisa. *(feito no código, falta testar jogando)*
+- [x] Com o limite de takes, o botão continua oferecendo "Regravar (0)". *(feito no código, falta testar jogando)*
+- [x] Abrir o jogar.bat duas vezes mostra um erro de programador. *(feito no código, falta testar jogando)*
+- [x] Relógio do vídeo zerava ao pausar, com a imagem parada em outro ponto.
+- [x] Voz com efeito podia entrar atrasada na mistura. *(feito no código, falta testar jogando)*
+- [x] Barra de som de fundo soltava da mão quando alguém da sala gravava. *(feito no código, falta testar jogando)*
+
+## 2. Refazer (código)
+- [x] Pedidos de cena: duas linhas gigantes em `sala.js` viram funções separadas.
+- [x] A lista de fases repetida em vários arquivos passa a morar em um lugar só.
+- [x] Regras dos modos em `src/modos.js`, sem tela, com testes automáticos.
+
+## 3. Melhorar (fluidez e experiência)
+- [x] Modos escolhidos na sala, com explicação de uma linha e o motivo quando não dá pra jogar.
+- [x] Enter pula pra próxima fala que falta gravar.
+- [x] A onda da sua voz é calculada uma vez, e não a cada quadro.
+- [x] Trocar de modo no fim da cena sem voltar pra sala.
+- [x] Menu de modos com cartões na sala.
+- [x] Lista de falas na direita também em janela média (a partir de 1120 px).
+- [x] Player refeito: onda com a cor de cada pessoa, dica ao passar o mouse, clicar no nome pula pra próxima fala, botão de mudo.
+- [x] Um menu de baixar só, em todos os modos: Normal, Comprimido e Discord.
+- [x] Aviso amarelo pra não trocar de aba nem minimizar enquanto o vídeo é feito.
+
+## 4. Modos novos
+- [x] **Improviso**: sem fala original e sem legenda. Dá pra ver a cena com o som de fundo, e cada um inventa.
+- [x] **Roteiro trocado**: as legendas são embaralhadas entre as falas, iguais pra todo mundo, evitando texto que não cabe no tempo.
+- [x] **Telefone sem fio** (3 ou mais): uma corrente por pessoa, todas andando juntas, pra ninguém ficar parado. Cada um só ouve quem veio antes. No fim a sala ouve cada corrente, do original até o último.
+
+## 5. Ideias extras
+- [x] "O que era pra ser": depois do Improviso e do Roteiro trocado, compara a fala original com o que caiu pra cada um.
+- [x] Vídeo da partida inteira no Telefone sem fio e no Papagaio (`src/filme.js`).
+
+## Fica pra depois
+- Remake da biblioteca e da tela de download.
+- Servidor próprio de conexão, pra redes que bloqueiam conexão direta.
+- Dividir `telas/gravar.js` e `telas/assistir.js`: hoje funcionam, e mexer nisso junto com os modos aumentaria o risco.
