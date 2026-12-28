@@ -23,7 +23,7 @@ export function filaDeCenas() {
 // Alguém caiu e deixou falas: qualquer um assume, com o que já estava gravado. Quem voltou pega de volta.
 export function quemCaiu({ antes = () => true } = {}) {
   const s = sala.estado; if (!s || !['gravar', 'assistir'].includes(s.fase)) return null; const mandar = (m) => () => { if (antes(m) && !sala.agir(m)) toast('Sem conexão com a sala agora. Tente de novo.', 'erro'); };
-  const l = [sala.tomadas().length > 0 && h('div.orfa', h('p', 'Assumiram suas falas enquanto você estava fora.'), btn('Pegar de volta', { kind: 'mini prim', onclick: mandar({ t: 'retomar' }) })),
+  const l = [sala.tomadas().length > 0 && h('div.orfa', h('p', 'Outra pessoa assumiu falas suas.'), btn('Pegar de volta', { kind: 'mini prim', onclick: mandar({ t: 'retomar' }) })),
     ...sala.orfas().map(({ p, faltam }) => h('div.orfa', h('p', h('b', p.name), !faltam ? ' caiu, mas já tinha gravado tudo.' : ` caiu e ${faltam === 1 ? 'falta 1 fala' : `faltam ${faltam} falas`}.`), btn(faltam ? 'Fazer as falas' : 'Regravar no lugar', { kind: 'mini', title: 'O que já foi gravado continua. Você grava o que falta ou regrava por cima.', onclick: mandar({ t: 'cobrir', de: p.id }) })))].filter(Boolean);
   return l.length ? l : null;
 }

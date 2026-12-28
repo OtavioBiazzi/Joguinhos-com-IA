@@ -56,6 +56,7 @@ Diagnóstico: a base é boa (salas, troca de dono, editor e download funcionam).
 - [x] Aviso das falas puladas no fim da gravação, com opção de terminar assim (1.6.1).
 - [x] Tradução aguenta o tradutor do Chrome quebrar no meio; personagens de cada pessoa na gravação e em quem falta (1.6.2).
 - [x] Compressão do vídeo minimiza pro canto; Distribuir encaixa quem chegou depois (1.6.3).
+- [x] Voltar pro take anterior; o dono grava no lugar de quem está demorando (1.6.4).
 - [ ] Conferir com gente de verdade em PCs diferentes: tela cheia e tradução no Chrome.
 
 ## Fica pra depois
