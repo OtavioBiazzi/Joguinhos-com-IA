@@ -3,7 +3,7 @@ import { h, btn, put, toast, trazer, modal, perguntar, fmtTime, fotos, avisoAba 
 import { ajustes, salvar } from '../ajustes.js';
 import { painelVoz, escolha } from './voz.js';
 import { acordar, ctx, picos } from '../audio.js';
-import { Montagem, FPS, FUNDO, ORIG, criarEdicao, acertar, duracao, inicios, achar, dividirParte, dividirClipe, tirarTrecho } from '../edicao.js';
+import { Montagem, FPS, FUNDO, ORIG, criarEdicao, acertar, duracao, inicios, achar, dividirParte, dividirClipe, tirarTrecho, porMusica, faixaDaMusica } from '../edicao.js';
 import { baixarMod, carregarCena } from '../mods.js';
 import { dubs, packs } from '../banco.js';
 import { sala } from '../sala.js';
@@ -49,6 +49,21 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
   const { takes, gente } = projeto, M = new Montagem(cena, takes, gente), nomes = new Map(gente.map((p) => [p.id, p.name]));
   let ed, sel = null, zoom = 0, cabe = true, rodando = false, gerando = null, morto = false, raf, marca = [null, null], feitos = [], refeitos = [], guarda, mudouAlgo = false; const minis = [];
 
+  // ---------- música do PC ----------
+  const musicas = () => projeto.musicas ||= [], escolhe = h('input', { type: 'file', accept: 'audio/*,.mp3,.wav,.ogg,.m4a,.flac', hidden: true, onchange: () => { const f = escolhe.files[0]; escolhe.value = ''; if (f) importar(f); } });
+  const abrirMusica = async (m) => { const b = await ctx().decodeAudioData(await m.blob.arrayBuffer()); M.musicas.set(m.id, b); return b; };
+  async function importar(f) {
+    if (!ed || gerando) return; if (f.size > 6e7) return toast('Esse áudio é grande demais. O limite é 60 MB.', 'erro'); if (rodando) pausar(); toast('Abrindo ' + f.name + '…');
+    const m = { id: Date.now().toString(36), nome: f.name.replace(/\.\w+$/, '').slice(0, 40), blob: f }; let b;
+    try { await acordar(); b = await abrirMusica(m); } catch { return toast('Não consegui ler esse arquivo. Tente um .mp3 ou .wav.', 'erro'); } if (morto) return;
+    musicas().push(m); let id; mudar(() => { id = porMusica(ed, m.id, b.duration, achar(ed, tempo()).src); }); escolher('clipe', id);
+  }
+  // Reabrindo: some da edição só a música que não deu pra ler, ou que ninguém usa mais.
+  async function voltarMusicas() {
+    for (const m of musicas()) try { if (ed.clipes.some((c) => c.m === m.id)) await abrirMusica(m); } catch { toast(`Não consegui abrir a música ${m.nome}`, 'erro'); }
+    ed.clipes = ed.clipes.filter((c) => c.k !== 'musica' || M.musicas.has(c.m)); projeto.musicas = musicas().filter((m) => M.musicas.has(m.id));
+  }
+
   // ---------- pedaços da tela ----------
   const agora = h('b.ed-tempo'), total = h('span'), bPlay = btn('', { ic: 'play', kind: 'prim', title: 'Play ou pausa', key: 'K', onclick: () => alternar() });
   const bVolta = btn('Desfazer', { kind: 'mini', title: 'Ctrl+Z', onclick: () => desfazer() }), bRefaz = btn('Refazer', { kind: 'mini', title: 'Ctrl+Y', onclick: () => refazer() }), bGerar = btn('Gerar vídeo', { ic: 'download', kind: 'prim', onclick: () => gerar() });
@@ -57,6 +72,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
   const teclas = h('div.ed-teclas', h('div', bPlay, agora, total),
     h('div', btn('', { ic: 'arrow-left', kind: 'mini', title: 'Um quadro pra trás', key: ',', onclick: () => ir(tempo() - QUADRO) }), btn('', { ic: 'arrow-right', kind: 'mini', title: 'Um quadro pra frente', key: '.', onclick: () => ir(tempo() + QUADRO) })),
     h('div', btn('Dividir', { kind: 'mini', key: 'S', onclick: () => dividir() }), btn('Início do trecho', { kind: 'mini', key: 'I', onclick: () => marcar(0) }), btn('Fim do trecho', { kind: 'mini', key: 'O', onclick: () => marcar(1) }), btn('Apagar', { kind: 'mini', key: 'Del', onclick: () => apagar() })),
+    h('div', btn('Pôr música', { ic: 'plus', kind: 'mini', title: 'Um áudio do seu PC, a partir da agulha', onclick: () => escolhe.click() }), escolhe),
     h('div.ed-fim', volume((v) => { if (M.alto && !gerando) M.alto.gain.value = v; }), h('label.volume', 'Zoom', zoomer), btn('Tela cheia', { kind: 'mini', key: 'F', onclick: () => telaCheia(quadro) })));
   const el = h('dialog.catalogo.editor', { 'aria-label': 'Editor de vídeo' },
     h('header.ed-topo', btn('Voltar', { ic: 'arrow-left', kind: 'preto', onclick: () => el.close() }), h('h1', d.title), h('span.ed-salvo'), h('div', bVolta, bRefaz, btn('Atalhos', { kind: 'mini', key: '?', onclick: () => atalhos() }), enviar && btn('Mandar pra sala', { ic: 'upload', title: 'A galera recebe seus cortes e volumes e pode baixar o vídeo editado', onclick: () => enviar(ed) }), bGerar)),
@@ -108,8 +124,8 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
   // ---------- linha do tempo ----------
   const larguraUtil = () => Math.max(200, linha.clientWidth - CAB - 24), minZoom = () => Math.min(400, larguraUtil() / Math.max(.5, duracao(ed)));
   function daZoom(z, xTela) { const t = xTela == null ? tempo() : (linha.scrollLeft + xTela - CAB) / zoom, x = xTela ?? CAB + t * zoom - linha.scrollLeft; const min = minZoom(); cabe = z <= min * 1.001; zoom = Math.max(min, Math.min(400, z)); linhaDoTempo(); linha.scrollLeft = t * zoom + CAB - x; }
-  const nomeFaixa = (k) => k === ORIG ? 'Voz original' : k === FUNDO ? takes.length || cena.lines.length ? 'Som de fundo' : 'Som' : nomes.get(k.slice(2)) || 'Alguém';
-  const listaFaixas = () => { const vozes = [...new Set(takes.map((t) => 'p:' + t.pid))]; return [...vozes, ...[ORIG, FUNDO].filter((k) => k === FUNDO ? cena.backing : cena.lines.length)]; };
+  const nomeFaixa = (k) => k.startsWith('#m:') ? musicas().find((m) => faixaDaMusica(m.id) === k)?.nome || 'Música' : k === ORIG ? 'Voz original' : k === FUNDO ? takes.length || cena.lines.length ? 'Som de fundo' : 'Som' : nomes.get(k.slice(2)) || 'Alguém';
+  const listaFaixas = () => { const vozes = [...new Set(takes.map((t) => 'p:' + t.pid))]; return [...vozes, ...[ORIG, FUNDO].filter((k) => k === FUNDO ? cena.backing : cena.lines.length), ...new Set(ed.clipes.filter((c) => c.k === 'musica').map((c) => c.faixa))]; };
   function peca(k, id, a, b, cls) { return h('div.ed-peca', { class: cls + (sel?.k === k && sel.id === id ? ' escolhida' : ''), 'data-k': k, 'data-id': id, style: { left: a * zoom + 'px', width: Math.max(3, (b - a) * zoom - 1) + 'px' } }); }
   function tela(w, alt, pinta) { const c = h('canvas', { width: Math.max(1, Math.min(4000, Math.round(w))), height: alt }); pinta(c.getContext('2d'), c.width, alt); return c; }
   function pistaVideo(pista) {
@@ -125,7 +141,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
     const out = []; for (const c of ed.clipes) {
       if (c.faixa !== k) continue; const b = M.buffer(c), ps = onda(b), fim = c.t + Math.min(c.ate, b.duration) - c.de, l = cena.lines[c.i];
       for (const { p, o } of inicios(ed)) {
-        const s0 = Math.max(p.a, c.t), s1 = Math.min(p.b, fim); if (s1 - s0 < .005) continue; const w = (s1 - s0) * zoom, e = peca('clipe', c.id, o + s0 - p.a, o + s1 - p.a, (k === FUNDO ? 'fundo' : k === ORIG ? 'orig' : 'voz') + (c.mudo ? ' calada' : ''));
+        const s0 = Math.max(p.a, c.t), s1 = Math.min(p.b, fim); if (s1 - s0 < .005) continue; const w = (s1 - s0) * zoom, e = peca('clipe', c.id, o + s0 - p.a, o + s1 - p.a, (k === FUNDO ? 'fundo' : k === ORIG ? 'orig' : c.k === 'musica' ? 'musica' : 'voz') + (c.mudo ? ' calada' : ''));
         if (w > 3) e.append(tela(w, 40, (g, W, H) => { const f = 10 ** ((c.vol || 0) / 20), n = ps.length / b.duration; g.fillStyle = '#ffffffc4'; for (let x = 0; x < W; x += 2) { const s = s0 + (x / W) * (s1 - s0), i = (c.de + s - c.t) * n | 0, j = Math.max(i + 1, (c.de + s - c.t + 2 / W * (s1 - s0)) * n | 0); let m = 0; for (let q = i; q < j; q++) m = Math.max(m, ps[q] || 0); const env = Math.min(1, c.fi ? (s - c.t) / c.fi : 1, c.fo ? (fim - s) / c.fo : 1), a = Math.max(1, Math.min(H, m * f * env * H * .95)); g.fillRect(x, (H - a) / 2, 1.4, a); } }));
         if (w > 46 && l) e.append(h('small', l.char)); if (s0 === c.t) e.append(h('i.alca.a')); if (s1 === fim) e.append(h('i.alca.b'));
         e.onpointerdown = (ev) => pegarClipe(ev, c, k); out.push(e);
@@ -200,7 +216,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
     }
     if (sel?.k === 'clipe' && x) {
       const l = cena.lines[x.i], len = x.ate - x.de, voz = x.k === 'take';
-      return put(lado, h('h2', x.k === 'fundo' ? nomeFaixa(FUNDO) : l.char), h('p.nota', voz ? nomeFaixa(x.faixa) : x.k === 'orig' ? 'Voz original' : '', l && legendaDe(cena, l) && h('q', legendaDe(cena, l))),
+      return put(lado, h('h2', l ? l.char : nomeFaixa(x.faixa)), h('p.nota', voz ? nomeFaixa(x.faixa) : x.k === 'orig' ? 'Voz original' : x.k === 'musica' ? 'Arraste pra mudar onde começa e puxe as pontas pra cortar.' : '', l && legendaDe(cena, l) && h('q', legendaDe(cena, l))),
         h('div.acoes', btn(x.mudo ? 'Ligar som' : 'Deixar mudo', { key: 'M', onclick: calar }), btn('Dividir', { key: 'S', onclick: dividir }), btn('Apagar', { key: 'Del', onclick: apagar })),
         regulador('Volume', -30, 18, .5, x.vol || 0, dizDb, (v) => { x.vol = v; }), regulador('Entrada suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fi || 0, seg, (v) => { x.fi = v; }), regulador('Saída suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fo || 0, seg, (v) => { x.fo = v; }),
         voz && painelVoz({ valor: { fx: x.fx, aj: x.aj }, volume: false, mudou: (v) => porVoz(v), alem: escolha('Vale pra', [['fala', 'Só este pedaço'], ['papel', 'Todas de ' + l.char], ['geral', 'Todas de ' + nomeFaixa(x.faixa)]].filter(([k]) => k !== 'papel' || new Set(ed.clipes.filter((c) => c.faixa === x.faixa).map((c) => cena.lines[c.i]?.char)).size > 1), vozEm, (k) => { vozEm = k; if (k !== 'fala') porVoz({ fx: x.fx, aj: x.aj }); }) }));
@@ -218,7 +234,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
     try { blob = await M.gerar(ed, (p) => { barra.style.width = p * 100 + '%'; diz.textContent = Math.floor(p * 100) + '%'; }, c.signal); } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'erro'); }
     gerando = null; cobre.hidden = true; el.classList.remove('gerando'); if (morto) return; M.mostrar(ed, 0); if (!blob) return;
     const ext = blob.type.includes('mp4') ? 'mp4' : 'webm', nome = d.title.replace(/ \(editado\)$/, '') + ' (editado).' + ext; baixarVideo(blob, nome); toast('Pronto. Também está em Minhas dublagens.');
-    try { await dubs.save({ id: `${String(d.id).split('~')[0]}~${Date.now()}`, title: d.title.replace(/ \(editado\)$/, '') + ' (editado)', elenco: d.elenco || gente.map((p) => p.name).join(', '), nome, blob, thumb: d.thumb || '', date: Date.now(), item: d.item || null, ...(projeto.solto ? {} : { projeto: { takes, gente, roteiro: cena.roteiro || null, ed: JSON.parse(foto()) } }) }); }
+    try { await dubs.save({ id: `${String(d.id).split('~')[0]}~${Date.now()}`, title: d.title.replace(/ \(editado\)$/, '') + ' (editado)', elenco: d.elenco || gente.map((p) => p.name).join(', '), nome, blob, thumb: d.thumb || '', date: Date.now(), item: d.item || null, ...(projeto.solto ? {} : { projeto: { takes, gente, musicas: musicas(), roteiro: cena.roteiro || null, ed: JSON.parse(foto()) } }) }); }
     catch { toast('O vídeo não coube em Minhas dublagens. Baixe agora.', 'erro'); }
   }
 
@@ -240,7 +256,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
   aberto = el; document.body.append(el); el.tabIndex = -1; el.showModal(); el.focus(); trazer(); addEventListener('keydown', tecla, true);
   put(cobre, h('div', h('h2', 'Abrindo o editor'))); cobre.hidden = false;
   M.abrir().then(async () => {
-    if (morto) return; ed = projeto.ed?.v === 1 ? acertar(JSON.parse(JSON.stringify(projeto.ed)), cena, takes) : criarEdicao(cena, takes); cobre.hidden = true; medir.observe(linha); tudo(); botao(); laco(); await M.mostrar(ed, 0);
+    if (morto) return; ed = projeto.ed?.v === 1 ? acertar(JSON.parse(JSON.stringify(projeto.ed)), cena, takes) : criarEdicao(cena, takes); await voltarMusicas(); if (morto) return; cobre.hidden = true; medir.observe(linha); tudo(); botao(); laco(); await M.mostrar(ed, 0);
     await M.miniaturas(Math.min(40, Math.max(8, Math.ceil(cena.fim / 3))), (i, c) => { minis[i] = c; }); if (!morto && minis.length) pistaVideo(pistas.querySelector('.video'));
   }).catch((e) => { toast('Não consegui abrir o editor. ' + e.message, 'erro'); el.close(); });
   return el;

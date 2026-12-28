@@ -32,7 +32,7 @@ export function abrirConfig({ aba = 'Perfil', depois } = {}) {
     rosto.ondragover = (e) => e.preventDefault(); rosto.ondrop = (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) usar(e.dataTransfer.files[0]); };
     const pintar = () => {
       const foto = !!ajustes.foto, comBoca = foto && ajustes.bocaFoto; cara = avatar(ajustes, 230);
-      put(rosto, foto ? [cara, h('button.troca-foto', { type: 'button', onclick: () => arq.click() }, 'Trocar foto')] : h('button.por-foto', { type: 'button', onclick: () => arq.click() }, h('strong', 'Usar uma foto sua'), h('span', 'Clique, ou arraste a imagem pra cá.'), cara));
+      put(rosto, foto ? [cara, h('button.troca-foto', { type: 'button', onclick: () => arq.click() }, 'Trocar foto')] : h('button.por-foto', { type: 'button', onclick: () => arq.click() }, h('strong', 'Usar uma foto sua'), h('span', 'Clique, ou arraste a imagem pra cá.')));
       if (comBoca) {
         const por = (e) => { const r = cara.getBoundingClientRect(); salvar({ bx: Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)), by: Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100)) }); cara.abrir(.7); };
         cara.classList.add('mexe'); cara.onpointerdown = (e) => { cara.setPointerCapture(e.pointerId); por(e); cara.onpointermove = por; }; cara.onpointerup = () => { cara.onpointermove = null; };

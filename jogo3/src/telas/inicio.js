@@ -50,7 +50,7 @@ export function inicio() {
   const giro = setInterval(passar, 9000);
   const tela = h('main.casa',
     h('section.heroi', fundo, h('div.chamada', h('h1', justa(['Quem dubla', 'quem?'])), h('p', 'Chame os amigos, escolha uma cena famosa e façam as vozes.'),
-      h('div.acoes', h('button.btn.prim.grande', { onclick: (e) => criarSala(e.currentTarget) }, 'Criar sala'), h('form', { onsubmit: (e) => { e.preventDefault(); entrarSala(cod.value, bEntrar); } }, cod, bEntrar), btn('Dublar sozinho', { kind: 'ghost grande', onclick: () => comNome(async () => { await acordar(); sala.solo(); ir('sala'); }) }))), credito),
+      sala.ativa ? h('div.acoes', btn('Voltar pra sala', { ic: 'arrow-left', kind: 'prim grande', onclick: () => ir('sala') })) : h('div.acoes', h('button.btn.prim.grande', { onclick: (e) => criarSala(e.currentTarget) }, 'Criar sala'), h('form', { onsubmit: (e) => { e.preventDefault(); entrarSala(cod.value, bEntrar); } }, cod, bEntrar), btn('Dublar sozinho', { kind: 'ghost grande', onclick: () => comNome(async () => { await acordar(); sala.solo(); ir('sala'); }) }))), credito),
     h('section.voz-viva', ondaViva(() => ({ x: (quem + .5) / gente.length, nivel })), palco),
     h('section.alta', h('header', h('h2', 'Em alta'), h('button', { onclick: () => ir('biblioteca') }, total)), alta),
     h('section.faixa-criar', h('div', h('h2', 'Traga a sua própria cena'), h('p', 'Corte um vídeo do seu PC ou um desenho antigo do Internet Archive, marque quem fala e chame a galera.')), btn('Criar cena', { kind: 'grande', onclick: () => ir('criar') })));

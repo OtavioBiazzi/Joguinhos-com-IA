@@ -10,6 +10,7 @@ import { editarDublagem } from './editor.js';
 
 /** Abre de novo a cena de uma dublagem pronta. Se ainda está no navegador, nem baixa. */
 async function regravar(d) {
+  if (sala.ativa) return toast('Saia da sala pra regravar uma cena antiga');
   const l = await packs.list(); let item = d.item;
   if (!item) for (const m of l) { const c = m.scenes.find((x) => x.title === d.title); if (c) { item = sala.itemDe(m, c); break; } }
   const tem = item && l.some((m) => m.key === item.key); if (!item || (!tem && !item.gb)) return toast('Essa cena não está mais no seu navegador. Baixe ela de novo em Cenas.', 'erro');

@@ -45,7 +45,7 @@ export function telaSala() {
     const eu = sala.eu;
     put(tela,
       h('section.galera', botaoLado(),
-        sala.modo === 'solo' ? h('h1', 'Só você e o microfone') : h('div.convite', h('span', 'Código da sala'), justa([sala.codigo]),
+        sala.modo === 'solo' ? h('h2', 'Só você e o microfone') : h('div.convite', h('span', 'Código da sala'), justa([sala.codigo]),
           btn('Copiar convite', { ic: 'link', kind: 'preto', onclick: async () => { try { await navigator.clipboard.writeText(sala.link()); toast('Link copiado, manda no grupo!'); } catch { toast(sala.link()); } } })),
         h('ul', s.players.map((x) => h('li', { class: x.on ? '' : 'fora' }, rostoDe(x, 56), h('div', h('b', x.name), h('small', x.mic === 'bloqueado' || x.mic === 'erro' ? 'Microfone com problema' : x.id === sala.pid ? x.host ? 'Você manda aqui' : 'Você' : x.host ? 'Dono da sala' : 'Na sala'), x.id === sala.pid && !ajustes.foto && h('button.link', { onclick: () => abrirConfig() }, 'Pôr minha foto'), x.bordao && h('q', x.bordao), sala.anfitriao && !x.host && x.on && h('button.link', { onclick: async () => { if (await perguntar(`Passar a sala pra ${x.name}?`, 'Essa pessoa passa a escolher as cenas e mandar na sala. Você continua aqui.', 'Passar a sala')) sala.passarDono(x.id); } }, 'Tornar dono')),
           p && h('span.prog', { class: x.erro ? 'erro' : x.prog >= 1 ? 'ok' : '' }, x.erro ? 'Erro' : x.prog >= 1 ? icon('check') : Math.round(x.prog * 100) + '%'),
@@ -58,7 +58,7 @@ export function telaSala() {
           h('div.acoes', sala.anfitriao ? [
             h('button.btn.prim.grande', { disabled: !todos || !sala.cena || !!travaModo(), onclick: () => comecar() }, todos ? rotuloComecar() : 'Baixando…'),
             !todos && btn('Cancelar', { ic: 'x', title: 'Para de baixar pra todo mundo e volta a escolher a cena', onclick: () => { sala.cancelarCena(); toast('Download cancelado'); } }), btn('Trocar', { onclick: () => abrirCatalogo({ ja: true }) }), todos && btn(sorteando ? 'Sorteando…' : 'Surpresa', { disabled: sorteando, onclick: surpresa })] : [h('p.nota', todos ? 'Tudo pronto, o dono da sala já pode começar.' : 'A cena está baixando pra todo mundo…'), btn('Pedir pra trocar', { onclick: () => abrirCatalogo({ ja: true }) })]))]
-          : [h('h2', justa(sala.anfitriao ? ['Qual vai ser', 'a de hoje?'] : ['Escolhendo', 'a cena…'])), !sala.anfitriao ? h('div.acoes', btn('Pedir uma cena', { kind: 'prim grande', onclick: () => abrirCatalogo() })) : h('div.acoes', btn('Escolher cena', { kind: 'prim grande', onclick: () => abrirCatalogo({ ja: true }) }), btn(sorteando ? 'Sorteando…' : 'Cena surpresa', { kind: 'grande', disabled: sorteando, onclick: surpresa }))]), filaDeCenas());
+          : [h('h2', justa(sala.anfitriao ? ['Qual vai ser', 'a de hoje?'] : ['Escolhendo', 'a cena…'])), seletorModos(), !sala.anfitriao ? h('div.acoes', btn('Pedir uma cena', { kind: 'prim grande', onclick: () => abrirCatalogo() })) : h('div.acoes', btn('Escolher cena', { kind: 'prim grande', onclick: () => abrirCatalogo({ ja: true }) }), btn(sorteando ? 'Sorteando…' : 'Cena surpresa', { kind: 'grande', disabled: sorteando, onclick: surpresa }))]), filaDeCenas());
   };
   sala.addEventListener('mudou', desenhar); tela.sair = () => sala.removeEventListener('mudou', desenhar);
   desenhar(); return tela;

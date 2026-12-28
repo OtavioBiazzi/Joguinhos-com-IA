@@ -43,6 +43,9 @@ export function limparEdicao(x, cena, takes) {
   for (const k of new Set(ed.clipes.map((c) => c.faixa))) { const f = x.faixas?.[k]; if (f) ed.faixas[k] = { vol: n(f.vol, -30, 12), mudo: !!f.mudo, solo: !!f.solo }; }
   return ed;
 }
+/** Música do PC da pessoa: uma faixa pra cada, começando em `t` (tempo da cena). */
+export const faixaDaMusica = (m) => '#m:' + m;
+export function porMusica(ed, m, dur, t) { const c = { id: novo(ed), k: 'musica', m, faixa: faixaDaMusica(m), t, de: 0, ate: dur, vol: -8, fi: 0, fo: 0 }; ed.clipes.push(c); return c.id; }
 export const duracao = (ed) => ed.partes.reduce((s, p) => s + p.b - p.a, 0);
 /** Onde cada parte começa no vídeo final. */
 export function inicios(ed) { let o = 0; return ed.partes.map((p) => { const r = { p, o }; o += p.b - p.a; return r; }); }
@@ -65,7 +68,7 @@ export function tirarTrecho(ed, a, b) {
 // ---------- tocar e gerar ----------
 export class Montagem {
   constructor(cena, takes, gente = []) {
-    this.cena = cena; this.takes = new Map(takes.map((t) => [t.i, t])); this.gente = new Map(gente.map((p) => [p.id, p])); this.caras = new Map(); this.prontos = new Map(); this.nos = []; this.fins = []; this.pos = 0; this.vez = 0;
+    this.cena = cena; this.takes = new Map(takes.map((t) => [t.i, t])); this.gente = new Map(gente.map((p) => [p.id, p])); this.caras = new Map(); this.prontos = new Map(); this.musicas = new Map(); this.nos = []; this.fins = []; this.pos = 0; this.vez = 0;
     const q = ajustes.qualidade; this.tela = Object.assign(document.createElement('canvas'), { width: 1280 * q, height: 720 * q, className: 'palco' }); this.g = this.tela.getContext('2d'); this.g.scale(q, q);
     this.palcos = [new Palco('', q)]; this.ativo = this.palcos[0];
   }
@@ -75,7 +78,7 @@ export class Montagem {
   }
   /** Som de um clipe, já com o tom do ajuste. */
   buffer(c) {
-    if (c.k === 'fundo') return this.cena.backing; if (c.k === 'orig') return this.cena.lines[c.i].buffer; const tom = c.aj?.tom || 0;
+    if (c.k === 'fundo') return this.cena.backing; if (c.k === 'musica') return this.musicas.get(c.m); if (c.k === 'orig') return this.cena.lines[c.i].buffer; const tom = c.aj?.tom || 0;
     const chave = c.i + '|' + (c.fx || '') + '|' + tom; let t = this.prontos.get(chave); if (!t) this.prontos.set(chave, t = { ...this.takes.get(c.i), fx: c.fx || '', aj: tom ? { tom } : null }); return bufferDoTake(t);
   }
   // Partes que continuam uma na outra tocam direto, sem salto no vídeo.
@@ -137,7 +140,7 @@ export class Montagem {
     if (this.tocando && this.reserva && t >= this.l[this.reserva.k].o - .004) this.virar();
     g.globalAlpha = 1; g.drawImage(this.ativo.canvas, 0, 0, 1280, 720); const src = this.tocando ? this.src() : achar(ed, t).src;
     if (ed.legenda || ed.nome) {
-      const c = ed.clipes.findLast((x) => x.k !== 'fundo' && !x.mudo && !ed.faixas[x.faixa]?.mudo && src >= x.t && src <= x.t + x.ate - x.de);
+      const c = ed.clipes.findLast((x) => x.k !== 'fundo' && x.k !== 'musica' && !x.mudo && !ed.faixas[x.faixa]?.mudo && src >= x.t && src <= x.t + x.ate - x.de);
       if (c) { const l = this.cena.lines[c.i], p = this.gente.get(c.faixa.slice(2)); this.ativo.tamanho = ajustes.tamanhoLegenda; if (ed.legenda) this.ativo.legendar(g, legendaDe(this.cena, l)); if (ed.nome && p) this.ativo.etiqueta(g, { nome: p.name, papel: l.char, im: this.caras.get(p.id) }); }
     }
     const dur = duracao(ed), luz = Math.min(1, ed.abre ? t / ed.abre : 1, ed.fecha ? (dur - t) / ed.fecha : 1); if (luz < 1) { g.globalAlpha = 1 - Math.max(0, luz); g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 720); g.globalAlpha = 1; }

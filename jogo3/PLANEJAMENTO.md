@@ -41,6 +41,9 @@ Diagnóstico: a base é boa (salas, troca de dono, editor e download funcionam).
 ## 5. Ideias extras
 - [x] "O que era pra ser": depois do Improviso e do Roteiro trocado, compara a fala original com o que caiu pra cada um.
 - [x] Vídeo da partida inteira no Telefone sem fio e no Papagaio (`src/filme.js`).
+- [x] Faixa de música do PC no editor.
+- [x] Passear pelo site com a sala aberta, com botão fixo pra voltar.
+- [x] Aba Vídeo das configurações esmagava a barra de abas; cor branca do perfil sem seleção visível; menu de modos aparece antes de escolher a cena.
 
 ## Fica pra depois
 - Remake da biblioteca e da tela de download.

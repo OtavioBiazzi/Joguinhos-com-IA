@@ -42,13 +42,20 @@ async function irEtapa(k) {
   if (s.fase === 'assistir' && !await perguntar('Gravar tudo de novo?', 'Todo mundo grava a cena inteira outra vez, com os mesmos papéis. O vídeo pronto continua em Minhas dublagens.', 'Gravar de novo')) return;
   if (vale()) sala.irGravar();
 }
+// Com a sala aberta dá pra passear pelo site: ela continua, e o botão fixo traz de volta.
+async function passear(k) {
+  const s = sala.estado, esperam = sala.ativa && !LIVRES[chave] && (s.fase === 'papagaio' && s.pg.etapa !== 'fim' || s.fase === 'telefone' && s.tel.etapa === 'gravar');
+  if (esperam && !await perguntar('Sair um pouco do jogo?', 'A galera vai ter que esperar você voltar pra continuar.', 'Sair um pouco', 'Continuar jogando')) return; ir(k);
+}
+const voltarBtn = btn('Voltar pra sala', { ic: 'arrow-left', kind: 'prim volta-sala', onclick: () => ir('sala') }); voltarBtn.hidden = true; document.body.append(voltarBtn);
 function cabecalho() {
-  const s = sala.estado, nomes = s && (['papagaio', 'telefone'].includes(s.fase) || s.fase === 'sala' && ['papagaio', 'telefone'].includes(s.modo)) ? ['sala', s.fase === 'sala' ? s.modo : s.fase] : ['sala', 'papeis', 'gravar', 'assistir'], n = s ? nomes.indexOf(s.fase) : -1;
-  put(topo, h('button.marca', { onclick: () => { if (!sala.ativa) ir('inicio'); }, 'aria-label': 'Dublaí, início' }, 'Dublaí'),
-    sala.ativa ? h('ol.passos', nomes.map((k, i) => h('li', { class: i < n ? 'foi' : i === n ? 'agora' : '' }, h('button', { 'aria-current': i === n ? 'step' : null, onclick: (e) => { e.currentTarget.blur(); irEtapa(k); } }, FASES[k][0])))) : h('nav', [['inicio', 'Início'], ['biblioteca', 'Cenas'], ['criar', 'Criar cena'], ['dublagens', 'Minhas dublagens']].map(([k, t]) => h('button', { 'aria-current': chave === k ? 'page' : null, onclick: () => ir(k) }, t))),
+  const s = sala.estado, nomes = s && (['papagaio', 'telefone'].includes(s.fase) || s.fase === 'sala' && ['papagaio', 'telefone'].includes(s.modo)) ? ['sala', s.fase === 'sala' ? s.modo : s.fase] : ['sala', 'papeis', 'gravar', 'assistir'], n = s ? nomes.indexOf(s.fase) : -1, fora = !!LIVRES[chave]; voltarBtn.hidden = !sala.ativa || !fora;
+  put(topo, h('button.marca', { onclick: () => passear('inicio'), 'aria-label': 'Dublaí, início' }, 'Dublaí'),
+    sala.ativa && !fora ? h('ol.passos', nomes.map((k, i) => h('li', { class: i < n ? 'foi' : i === n ? 'agora' : '' }, h('button', { 'aria-current': i === n ? 'step' : null, onclick: (e) => { e.currentTarget.blur(); irEtapa(k); } }, FASES[k][0])))) : h('nav', [['inicio', 'Início'], ['biblioteca', 'Cenas'], ['criar', 'Criar cena'], ['dublagens', 'Minhas dublagens']].map(([k, t]) => h('button', { 'aria-current': chave === k ? 'page' : null, onclick: () => ir(k) }, t))),
     h('div.topo-fim', conversa.ligada && btn(conversa.gravando ? 'Mudo na gravação' : conversa.semMic ? 'Sem microfone' : conversa.mudo ? 'Você está mudo' : 'Falando na sala', { kind: 'mini voz' + (conversa.gravando || conversa.mudo || conversa.semMic ? '' : ' aberta'), disabled: conversa.gravando || conversa.semMic, title: 'Ligar ou mutar seu microfone', onclick: () => { alternar(); cabecalho(); } }),
-      sala.ativa && s.pack && s.fase !== 'sala' && btn('Trocar cena', { kind: 'mini', title: sala.anfitriao ? 'Largar essa cena e ir pra outra' : 'O dono da sala precisa aceitar', onclick: () => abrirCatalogo({ ja: true }) }),
-      sala.ativa && btn('Cenas', { kind: 'mini', onclick: () => abrirCatalogo() }),
+      sala.ativa && !fora && btn('Início', { kind: 'mini', title: 'Passear pelo site sem sair da sala', onclick: () => passear('inicio') }),
+      sala.ativa && !fora && s.pack && s.fase !== 'sala' && btn('Trocar cena', { kind: 'mini', title: sala.anfitriao ? 'Largar essa cena e ir pra outra' : 'O dono da sala precisa aceitar', onclick: () => abrirCatalogo({ ja: true }) }),
+      sala.ativa && !fora && btn('Cenas', { kind: 'mini', onclick: () => abrirCatalogo() }),
       sala.codigo && sala.ativa && btn('Código ' + sala.codigo, { ic: 'link', kind: 'mini cod', title: 'Copiar o convite da sala', onclick: async () => { try { await navigator.clipboard.writeText(sala.link()); toast('Convite copiado, manda no grupo!'); } catch { toast(sala.link()); } } }), sala.ativa && btn('Sair', { ic: 'log-out', kind: 'mini ghost', onclick: async () => { const h = sala.modo === 'host' && sala.herdeiro(); if (await perguntar('Sair da sala?', h ? `A sala continua, e ${h.name} vira o dono.` : s.fase === 'sala' ? 'Dá pra voltar com o mesmo código enquanto tiver gente nela.' : 'O que está sendo gravado agora se perde pra você.', 'Sair', 'Ficar')) sala.fechar(); } }),
       h('button.perfil', { onclick: () => abrirConfig(), 'aria-label': 'Perfil e microfone' }, avatar(ajustes, 46, .3))));
 }
@@ -70,7 +77,7 @@ sala.addEventListener('mudou', () => {
   if (LIVRES[chave] && !(trocou && sala.estado.fase !== 'sala')) return cabecalho();
   porFase();
 });
-sala.addEventListener('fim', (e) => { if (e.detail) toast(e.detail, 'erro'); history.replaceState(null, '', location.pathname); fase = ''; fecharCatalogo(); mostrar('inicio', inicio); });
+sala.addEventListener('fim', (e) => { if (e.detail) toast(e.detail, 'erro'); history.replaceState(null, '', location.pathname); fase = ''; fecharCatalogo(); chave = ''; mostrar('inicio', inicio); });
 sala.addEventListener('aviso', (e) => toast(e.detail));
 // O dono ofereceu a cena direto do PC dele: quem está baixando decide.
 let ofertando = false;
@@ -82,7 +89,7 @@ sala.addEventListener('oferta', async ({ detail: key }) => {
     if (!vale()) return sala.cena && toast('A cena já terminou de baixar'); if (sim) { sala.pegarDoDono(); toast('Recebendo a cena de ' + dono); } else sala.recusarOferta(key);
   } finally { ofertando = false; }
 });
-rota.addEventListener('ir', ({ detail }) => detail === 'sala' ? porFase() : sala.ativa && detail === 'biblioteca' ? abrirCatalogo() : mostrar(detail, LIVRES[detail]));
+rota.addEventListener('ir', ({ detail }) => sala.ativa && detail === 'criar' ? toast('Saia da sala pra criar uma cena') : detail === 'sala' ? porFase() : sala.ativa && detail === 'biblioteca' ? abrirCatalogo() : mostrar(detail, LIVRES[detail]));
 addEventListener('perfil', cabecalho);
 addEventListener('beforeunload', (e) => { if (sala.ativa && sala.modo !== 'convidado' && (sala.estado.fase !== 'sala' || sala.estado.players.length > 1)) e.preventDefault(); });
 

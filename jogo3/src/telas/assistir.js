@@ -70,10 +70,10 @@ export function telaAssistir() {
   }
   // Editor: cortes, volumes e faixas. A edição fica guardada junto com a dublagem.
   async function editar(dela) {
-    video?.video.pause(); const v = versao, id = `${inicio}-${v}`, salvo = await dubs.get(id).catch(() => null), p = projetoDa(cena, v); p.ed = projetos[v]?.ed || salvo?.projeto?.ed; projetos[v] = p; await acordar();
+    video?.video.pause(); const v = versao, id = `${inicio}-${v}`, salvo = await dubs.get(id).catch(() => null), p = projetoDa(cena, v); p.ed = projetos[v]?.ed || salvo?.projeto?.ed; p.musicas = projetos[v]?.musicas || salvo?.projeto?.musicas || []; projetos[v] = p; await acordar();
     if (dela === true && recebidas[v]) { const e = limparEdicao(recebidas[v].ed, cena, p.takes); if (e) p.ed = e; else toast('Essa edição não abriu aqui', 'erro'); }
     if (!morto && !mist) abrirEditor({ cena, projeto: p, d: { id, title: cena.title, item: sala.estado.pack, thumb: prontos[v]?.thumb || sala.estado.pack?.thumb },
-      enviar: sala.modo === 'solo' ? null : (e) => { sala.agir({ t: 'edicao', v, r: sala.estado.rodada, texto: JSON.stringify(e) }); toast('Mandei. Cada um pode abrir, mexer e baixar.'); } });
+      enviar: sala.modo === 'solo' ? null : (e) => { sala.agir({ t: 'edicao', v, r: sala.estado.rodada, texto: JSON.stringify(e) }); toast(e.clipes.some((c) => c.k === 'musica') ? 'Mandei, mas a música fica só com você.' : 'Mandei. Cada um pode abrir, mexer e baixar.'); } });
   }
   const chegou = ({ detail: m }) => { if (m.r !== sala.estado?.rodada || m.v >= sala.versoes) return; try { recebidas[m.v] = { quem: String(m.quem || 'Alguém').slice(0, 40), ed: JSON.parse(m.texto) }; } catch { return; } toast(`${recebidas[m.v].quem} mandou a edição do vídeo.`, '', !editorAberto() && ['Abrir', () => { if (!morto && !mist) { versao = m.v; tocou = true; editar(true); } }]); if (!mist) painel(); };
   const sairDoEditor = () => { const e = editorAberto(); if (e) { e.close(); toast('Sua edição ficou guardada. É só abrir Editar de novo.'); } };
@@ -119,7 +119,7 @@ export function telaAssistir() {
     const thumb = im ? c.toDataURL('image/jpeg', .8) : '';
     const nome = `${titulo}${s && sala.versoes > 1 ? ' - versão ' + (v + 1) : ''} (dublado).${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
     prontos[v] = { blob, nome, opc, thumb, refeito, comLegenda, ini }; if (!morto && !mist) { mostrarPlayer(); painel(); } if (baixar && !morto) baixarVideo(blob, nome);
-    try { const antes = await dubs.get(`${inicio}-${v}`); if (antes?.projeto?.ed && projeto) projeto.ed = antes.projeto.ed; await dubs.save({ id: `${inicio}-${v}`, title: titulo, elenco: [...rostos.values()].filter((r) => r.p.total).map((r) => r.p.name).join(', '), nome, blob, thumb: thumb || s?.pack?.thumb || '', date: Date.now(), item: s?.pack || null, projeto, falas }); }
+    try { const antes = await dubs.get(`${inicio}-${v}`); if (antes?.projeto?.ed && projeto) Object.assign(projeto, { ed: antes.projeto.ed, musicas: antes.projeto.musicas || [] }); await dubs.save({ id: `${inicio}-${v}`, title: titulo, elenco: [...rostos.values()].filter((r) => r.p.total).map((r) => r.p.name).join(', '), nome, blob, thumb: thumb || s?.pack?.thumb || '', date: Date.now(), item: s?.pack || null, projeto, falas }); }
     catch { toast('Sem espaço pra guardar em Minhas dublagens, mas dá pra baixar agora.', 'erro'); }
   }
   function quadro() {

@@ -195,6 +195,8 @@ export function telaGravar({ volta } = {}) {
   const permitiu = () => abrirMic(); addEventListener('mic-caiu', permitiu); let perm; permissaoMic().then((p) => { perm = p; p.onchange = () => { if (p.state === 'granted') abrirMic(); }; });
   sala.addEventListener('mudou', pessoas); mic.ouvintes.add(ouvinte); addEventListener('keydown', tecla); sala.addEventListener('voltou', voltou);
   tela.sair = () => { morto = true; sala.removeEventListener('voltou', voltou); removeEventListener('mic-caiu', permitiu); if (perm) perm.onchange = null; raf?.(); mist?.parar(); palco.fechar(); mic.ouvintes.delete(ouvinte); mic.fechar(); removeEventListener('keydown', tecla); sala.removeEventListener('mudou', pessoas); };
+  // Foi dar uma volta no site e voltou: quem já tinha terminado continua terminado.
+  if (!volta && linhas.length && sala.eu?.pronto && meus.size >= linhas.length) enviado = contei = true;
   pessoas(); botaoTrad(); pintar(); raf = laco(() => leve() ? 30 : 60, quadro); abrirMic(); if (ajustes.traduzir && temTradutor) traduzir();
   if (linhas.length) palco.abrir(cena).then(() => !morto && !modo && palco.mostrar(linhas[0].times[0])).catch((e) => toast(e.message, 'erro'));
   return tela;
