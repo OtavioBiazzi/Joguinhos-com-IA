@@ -293,3 +293,5 @@ select:not([multiple]){appearance:none;-webkit-appearance:none;padding-right:44p
 /* falas de quem caiu */
 .orfa{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;background:#3a2a12;color:#ffe1a8;font-size:15px;line-height:1.25;text-align:left}.orfa p{margin:0;flex:1 1 130px}.orfa b{color:#fff}
 .comando .exporta{gap:6px 14px}.comando .exporta legend{display:none}.comando .sob{gap:10px 16px}
+/* falas que a pessoa pulou */
+.pulou{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;box-shadow:0 6px 24px #0009;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:10px 14px;border-radius:10px;background:#3a2a12;color:#ffe1a8;font-size:15px}.pulou[hidden]{display:none}.pulou p{margin:0}.pulou b{color:#fff}.pulou .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pulou .chips button{padding:5px 11px;border-radius:7px;background:#ffc53d;color:#1a1300;font-weight:750}.pulou .chips button:disabled{opacity:.45}

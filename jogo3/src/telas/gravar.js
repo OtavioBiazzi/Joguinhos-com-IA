@@ -50,6 +50,12 @@ export function telaGravar({ volta } = {}) {
   const g = onda.getContext('2d'), avisoMic = h('div.aviso-mic', { hidden: true }), mandados = new Map(), antes = new Map(); let trad = '';
   // Voltou pra regravar, ou caiu e entrou de novo: os takes continuam aqui.
   linhas.forEach((l, k) => { const t = sala.takes.get(sala.pid + ':' + l.i); if (t) { meus.set(l.i, t); mandados.set(l.i, t); antes.set(l.i, t); fx[k] = t.fx || ''; ajs[k] = t.aj || null; } }); vozesDeInicio(); if (meus.size && meus.size < linhas.length) i = linhas.findIndex((l) => !meus.has(l.i)); tela.ocupada = () => ocupado() || perguntando;
+  // Chegou na última fala e deixou alguma pra trás: mostra quais, por cima do vídeo parado, pra nada sair do lugar.
+  let viuFim = false; const pulos = h('div.pulou', { hidden: true }), puladas = () => linhas.filter((l) => !meus.has(l.i)), nFalas = (n) => n === 1 ? '1 fala' : `${n} falas`;
+  function pintarPulos() {
+    if (i === linhas.length - 1) viuFim = true; const l = puladas().filter((x) => x !== linhas[i]); pulos.hidden = !!volta || !!modo || !viuFim || !meus.size || !l.length; if (pulos.hidden) return;
+    put(pulos, h('p', h('b', `Você pulou ${nFalas(l.length)}.`), ' Clique pra gravar:'), h('div.chips', l.slice(0, 8).map((x) => h('button', { type: 'button', disabled: ocupado(), title: legendaDe(cena, x), onclick: () => trocar(linhas.indexOf(x)) }, fmtTime(x.times[0]))), l.length > 8 && h('span', `e mais ${l.length - 8}`)), btn('Terminar assim', { kind: 'mini', disabled: ocupado(), onclick: terminar }));
+  }
   const caiu = () => !volta && quemCaiu({ antes: () => { if (ocupado()) toast('Termine essa gravação primeiro'); return !ocupado(); } });
   async function abrirMic() {
     if (!linhas.length || morto) return false; const erro = await ligarMic(); if (morto) { if (!document.querySelector('.gravar')) mic.fechar(); return false; }
@@ -93,6 +99,7 @@ export function telaGravar({ volta } = {}) {
     put(tira, linhas.map((x, k) => h('button', { role: 'tab', 'aria-selected': String(k === i), class: meus.has(x.i) ? 'ok' : '', title: legendaDe(cena, x), disabled: ocupado(), onclick: () => trocar(k) }, h('b', fmtTime(x.times[0])), h('span', legendaDe(cena, x) || x.char))));
     const aba = tira.children[i]; if (aba) { tira.scrollLeft = aba.offsetLeft - (tira.clientWidth - aba.offsetWidth) / 2; tira.scrollTop = aba.offsetTop - (tira.clientHeight - aba.offsetHeight) / 2; }
     bFim.hidden = !volta && meus.size < linhas.length; bFim.disabled = ocupado(); bProx.hidden = !bFim.hidden; bProx.disabled = !tem || ocupado(); // sempre um dos dois no mesmo lugar, pra mesa não pular
+    pintarPulos();
     desenhaOnda();
   }
   const pOrig = new Map(), curva = new Map();
@@ -174,10 +181,10 @@ export function telaGravar({ volta } = {}) {
   let perguntando = false;
   async function terminar() {
     if (ocupado()) return; if (volta) { if (modo) parar(); tela.usar(); return volta(); }
-    if (enviado || meus.size < linhas.length || perguntando) return; if (modo) parar();
+    if (enviado || !meus.size || perguntando) return; if (modo) parar(); const pulou = puladas().length;
     const s = sala.estado, on = s.players.filter((p) => p.on), so = on.length < 2, orfa = sala.orfas().some((x) => x.faltam), resto = on.some((p) => p.id !== sala.pid && p.total && !p.pronto); perguntando = true;
-    const sim = await perguntar('Terminou suas falas?', orfa ? 'Quem caiu deixou fala sem gravar. Na próxima tela você escolhe se grava no lugar ou se vai assim mesmo.' : so ? 'Vamos juntar as vozes e abrir a dublagem final.' : resto ? 'A galera ainda está gravando. Enquanto isso, você pode rever e regravar.' : 'Você é o último. Depois daqui ainda dá pra rever suas falas antes de abrir a dublagem final.', so && !orfa ? 'Ver a dublagem final' : 'Terminei', 'Continuar gravando');
-    perguntando = false; if (!sim || morto || enviado || sala.estado?.fase !== 'gravar') return; if (modo) parar(); enviado = true; if (!contei) contar('falas', meus.size); contei = true;
+    const sim = await perguntar(pulou ? `Você pulou ${nFalas(pulou)}` : 'Terminou suas falas?', pulou ? `Se terminar assim, ${pulou === 1 ? 'ela fica' : 'elas ficam'} com a voz original na dublagem final.` : orfa ? 'Quem caiu deixou fala sem gravar. Na próxima tela você escolhe se grava no lugar ou se vai assim mesmo.' : so ? 'Vamos juntar as vozes e abrir a dublagem final.' : resto ? 'A galera ainda está gravando. Enquanto isso, você pode rever e regravar.' : 'Você é o último. Depois daqui ainda dá pra rever suas falas antes de abrir a dublagem final.', pulou ? 'Terminar assim' : so && !orfa ? 'Ver a dublagem final' : 'Terminei', pulou ? 'Gravar o que falta' : 'Continuar gravando');
+    perguntando = false; if (!sim && pulou && !morto && meus.has(linhas[i].i)) proxima(); if (!sim || morto || enviado || sala.estado?.fase !== 'gravar') return; if (modo) parar(); enviado = true; if (!contei) contar('falas', meus.size); contei = true;
     for (const i of meus.keys()) mandar(i);
     espera(); sala.agir({ t: 'pronto' });
   }
@@ -191,13 +198,13 @@ export function telaGravar({ volta } = {}) {
     if (f) { e.preventDefault(); f(); }
   };
   const centro = h('section.cabine', h('div.rotulo', quem, contador), moldura, fala, bTrad, avisoMic, onda,
-    h('div.controles', btn('', { ic: 'arrow-left', title: 'Fala anterior', onclick: () => trocar(i - 1) }), bOrig, bRec, bMeu, btn('', { ic: 'arrow-right', title: 'Próxima fala', onclick: () => trocar(i + 1) })), h('div.controles2', h('div.medidor', { title: 'Seu microfone' }, 'Mic', h('span', nivel)), bVoz, bProx, bFim)); partes = [...centro.childNodes];
+    h('div.controles', btn('', { ic: 'arrow-left', title: 'Fala anterior', onclick: () => trocar(i - 1) }), bOrig, bRec, bMeu, btn('', { ic: 'arrow-right', title: 'Próxima fala', onclick: () => trocar(i + 1) })), h('div.controles2', h('div.medidor', { title: 'Seu microfone' }, 'Mic', h('span', nivel)), bVoz, bProx, bFim)); moldura.append(pulos); partes = [...centro.childNodes];
   tela.append(turma, centro, lado, tira);
   const permitiu = () => abrirMic(); addEventListener('mic-caiu', permitiu); let perm; permissaoMic().then((p) => { perm = p; p.onchange = () => { if (p.state === 'granted') abrirMic(); }; });
   sala.addEventListener('mudou', pessoas); mic.ouvintes.add(ouvinte); addEventListener('keydown', tecla); sala.addEventListener('voltou', voltou);
   tela.sair = () => { morto = true; sala.removeEventListener('voltou', voltou); removeEventListener('mic-caiu', permitiu); if (perm) perm.onchange = null; raf?.(); mist?.parar(); palco.fechar(); mic.ouvintes.delete(ouvinte); mic.fechar(); removeEventListener('keydown', tecla); sala.removeEventListener('mudou', pessoas); };
   // Foi dar uma volta no site e voltou: quem já tinha terminado continua terminado.
-  if (!volta && linhas.length && sala.eu?.pronto && meus.size >= linhas.length) enviado = contei = true;
+  if (!volta && linhas.length && sala.eu?.pronto) enviado = contei = true;
   pessoas(); botaoTrad(); pintar(); raf = laco(() => leve() ? 30 : 60, quadro); abrirMic(); if (ajustes.traduzir && temTradutor) traduzir();
   if (linhas.length) palco.abrir(cena).then(() => !morto && !modo && palco.mostrar(linhas[i].times[0])).catch((e) => toast(e.message, 'erro'));
   return tela;
