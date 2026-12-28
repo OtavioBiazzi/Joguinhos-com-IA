@@ -41,6 +41,7 @@ export function limparEdicao(x, cena, takes) {
     ed.clipes.push({ id: novo(ed), k: c.k, ...(c.k === 'fundo' ? {} : { i: c.i }), faixa: dono, t: n(c.t, -max, fim), de, ate, vol: n(c.vol, -30, 18), fi: n(c.fi, 0, 5), fo: n(c.fo, 0, 5), mudo: !!c.mudo, ...(c.k === 'take' ? { total: max, fx: limparFx(c.fx), aj: limparAjuste(c.aj) } : {}) });
   }
   for (const k of new Set(ed.clipes.map((c) => c.faixa))) { const f = x.faixas?.[k]; if (f) ed.faixas[k] = { vol: n(f.vol, -30, 12), mudo: !!f.mudo, solo: !!f.solo }; }
+  ed.papeis = {}; for (const l of cena.lines) { const v = n(x.papeis?.[l.char], -30, 12); if (v) ed.papeis[l.char] = v; }
   return ed;
 }
 /** Música do PC da pessoa: uma faixa pra cada, começando em `t` (tempo da cena). */
@@ -84,9 +85,11 @@ export class Montagem {
   // Partes que continuam uma na outra tocam direto, sem salto no vídeo.
   trechos(ed) { const l = []; for (const { p, o } of inicios(ed)) { const u = l.at(-1); if (u && Math.abs(u.b - p.a) < .002) u.b = p.b; else l.push({ a: p.a, b: p.b, o }); } return l; }
   get t() { return this.tocando ? Math.max(this.de, this.de + ctx().currentTime - this.zero - atrasoSaida()) : this.pos; }
+  /** Volume da faixa somado ao do personagem (`ed.papeis`, em dB). */
+  forcaDe(ed, k, papel) { const f = ed.faixas[k] || {}, solo = Object.values(ed.faixas).some((x) => x.solo); return f.mudo || (solo && !f.solo) ? 0 : db((f.vol || 0) + (ed.papeis?.[papel] || 0)); }
   ganhos() {
-    if (!this.faixas) return; const ed = this.ed, solo = Object.values(ed.faixas).some((f) => f.solo);
-    for (const [k, n] of this.faixas) { const f = ed.faixas[k] || {}; n.gain.setTargetAtTime(f.mudo || (solo && !f.solo) ? 0 : db(f.vol), ctx().currentTime, .015); }
+    if (!this.faixas) return; const ed = this.ed;
+    for (const { g, k, papel } of this.faixas.values()) g.gain.setTargetAtTime(this.forcaDe(ed, k, papel), ctx().currentTime, .015);
     this.saida.gain.setTargetAtTime(db(ed.vol), ctx().currentTime, .015);
   }
   async tocar(ed, de, { gravarEm, mudo } = {}) {
@@ -99,14 +102,14 @@ export class Montagem {
     this.saida = c.createGain(); this.fade = c.createGain(); this.alto = c.createGain(); this.alto.gain.value = mudo ? 0 : ajustes.volume; this.saida.connect(this.fade).connect(this.alto).connect(c.destination);
     if (gravarEm) { const at = c.createDelay(1); at.delayTime.value = Math.min(1, atrasoSaida()); this.fade.connect(at).connect(gravarEm); }
     for (const cl of ed.clipes) if (!cl.mudo) this.buffer(cl); // vozes prontas antes de marcar a hora de começar
-    this.de = de; this.zero = c.currentTime + .12; this.faixas = new Map(); const solo = Object.values(ed.faixas).some((f) => f.solo); this.saida.gain.value = db(ed.vol);
-    const faixa = (n) => { let g = this.faixas.get(n); if (!g) { const f = ed.faixas[n] || {}; g = c.createGain(); g.gain.value = f.mudo || (solo && !f.solo) ? 0 : db(f.vol); g.connect(this.saida); this.faixas.set(n, g); } return g; };
+    this.de = de; this.zero = c.currentTime + .12; this.faixas = new Map(); this.saida.gain.value = db(ed.vol);
+    const faixa = ({ faixa: k, i }) => { const papel = this.cena.lines[i]?.char, id = JSON.stringify([k, papel]); let x = this.faixas.get(id); if (!x) { x = { g: c.createGain(), k, papel }; x.g.gain.value = this.forcaDe(ed, k, papel); x.g.connect(this.saida); this.faixas.set(id, x); } return x.g; };
     for (const cl of ed.clipes) {
       if (cl.mudo) continue; const b = this.buffer(cl), len = Math.min(cl.ate, b.duration) - cl.de, fim = cl.t + len; if (len <= .005) continue; let ent = null;
       const forca = (s) => Math.max(0, Math.min(1, cl.fi ? (s - cl.t) / cl.fi : 1, cl.fo ? (fim - s) / cl.fo : 1)) * db(Math.min(0, cl.vol || 0));
       for (const tr of this.l) {
         const s0 = Math.max(tr.a + Math.max(0, de - tr.o), cl.t), s1 = Math.min(tr.b, fim); if (s1 - s0 < .005) continue;
-        if (!ent) { const e = efeito({ fx: cl.fx, aj: cl.vol > 0 ? { ...cl.aj, ganho: cl.vol } : cl.aj }, faixa(cl.faixa)); this.fins.push(e.parar); ent = e.ent; }
+        if (!ent) { const e = efeito({ fx: cl.fx, aj: cl.vol > 0 ? { ...cl.aj, ganho: cl.vol } : cl.aj }, faixa(cl)); this.fins.push(e.parar); ent = e.ent; }
         const s = c.createBufferSource(), g = c.createGain(), em = (x) => this.zero + tr.o + x - tr.a - de, borda = Math.min(.008, (s1 - s0) / 3); s.buffer = b;
         g.gain.setValueAtTime(0, em(s0)); const pts = [s0 + borda, cl.t + (cl.fi || 0), fim - (cl.fo || 0), s1 - borda].filter((p) => p >= s0 + borda - 1e-6 && p <= s1 - borda + 1e-6).sort((m, n) => m - n); for (const p of pts) g.gain.linearRampToValueAtTime(forca(p), em(p)); g.gain.linearRampToValueAtTime(0, em(s1));
         s.connect(g).connect(ent); s.start(em(s0), cl.de + s0 - cl.t, s1 - s0); this.nos.push(s);

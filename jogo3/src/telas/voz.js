@@ -11,7 +11,7 @@ export function painelVoz({ valor, mudou, volume = true, alem = null }) {
     const outros = GRUPOS[g][1].map(([x]) => x), resto = v.fx.split('+').filter((x) => x && !outros.includes(x)); v = { ...v, fx: limparFx([...resto, temFx(v.fx, k) ? '' : k].join('+')) }; mandar();
   } }, nome) })));
   const faixas = AJUSTE.filter(([k]) => volume || k !== 'ganho').map(([k, nome, min, max, un]) => {
-    const o = h('output'), r = h('input', { type: 'range', min, max, step: 1, 'aria-label': nome, oninput: () => mostra(), onchange: () => { v = { ...v, aj: limparAjuste({ ...v.aj, [k]: +r.value }) }; mandar(); } }), mostra = () => { o.textContent = (+r.value > 0 && min < 0 ? '+' : '') + r.value + (un ? ' ' + un : ''); };
+    const o = h('output'), r = h('input', { type: 'range', min, max, step: 1, 'aria-label': nome, oninput: () => mostra(), onpointerup: () => setTimeout(() => r.blur()), onchange: () => { v = { ...v, aj: limparAjuste({ ...v.aj, [k]: +r.value }) }; mandar(); } }), mostra = () => { o.textContent = (+r.value > 0 && min < 0 ? '+' : '') + r.value + (un ? ' ' + un : ''); };
     return { por: () => { r.value = String(v.aj?.[k] || 0); mostra(); }, el: h('label', h('span', nome), o, r) };
   });
   const zerar = btn('Voz normal', { kind: 'mini', title: 'Tira todos os efeitos e ajustes', onclick: () => { v = { fx: '', aj: volume || !v.aj?.ganho ? null : { ganho: v.aj.ganho } }; mandar(); } });

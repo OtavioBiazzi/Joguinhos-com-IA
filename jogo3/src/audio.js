@@ -117,6 +117,8 @@ export const GRUPOS = [
 export const EFEITOS = [['', 'Normal'], ...GRUPOS.flatMap(([, l]) => l)];
 export const temFx = (fx, k) => (fx || '').split('+').includes(k);
 export const limparFx = (fx) => { const l = String(fx || '').slice(0, 80).split('+'); return GRUPOS.map(([, g]) => g.find(([k]) => l.includes(k))?.[0]).filter(Boolean).join('+'); };
+/** A voz em palavras: "Telefone, volume -6 dB". Vazio quando é a voz normal. */
+export const dizerVoz = (fx, aj) => [limparFx(fx) && nomeFx(fx), ...AJUSTE.filter(([k]) => aj?.[k]).map(([k, nome, , , un]) => `${nome.toLowerCase()} ${aj[k] > 0 ? '+' : ''}${aj[k]}${un ? ' ' + un : ''}`)].filter(Boolean).join(', ');
 export const nomeFx = (fx) => limparFx(fx).split('+').filter(Boolean).map((k) => EFEITOS.find(([x]) => x === k)[1]).join(' + ') || 'Normal';
 // Ajuste fino da voz: [chave, nome, mínimo, máximo, unidade]
 export const AJUSTE = [['ganho', 'Volume', -18, 18, 'dB'], ['grave', 'Grave', -14, 14, 'dB'], ['agudo', 'Agudo', -14, 14, 'dB'], ['tom', 'Tom', -10, 10, ''], ['eco', 'Eco', 0, 100, '%']];

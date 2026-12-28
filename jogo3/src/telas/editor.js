@@ -154,7 +154,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
     const v = h('div.ed-pista.video'); pistaVideo(v); put(pistas, h('div.ed-linha', h('div.ed-cab', h('b', 'Vídeo'), h('small', fmtTime(dur))), v), listaFaixas().map((k) => {
       const f = ed.faixas[k] || {}, p = h('div.ed-pista', { 'data-f': k }), muda = (o) => mudar(() => { ed.faixas[k] = { ...ed.faixas[k], ...o }; }); pistaSom(p, k); let antes;
       return h('div.ed-linha', { class: f.mudo ? 'muda' : '' }, h('div.ed-cab', h('b', { title: nomeFaixa(k) }, nomeFaixa(k)), h('div', h('button', { 'aria-pressed': String(!!f.mudo), title: 'Deixar essa faixa muda', onclick: () => muda({ mudo: !f.mudo }) }, 'Mudo'), h('button', { 'aria-pressed': String(!!f.solo), title: 'Ouvir só essa faixa', onclick: () => muda({ solo: !f.solo }) }, 'Só essa')),
-        h('input', { type: 'range', min: -30, max: 12, step: .5, value: String(f.vol || 0), title: 'Volume da faixa: ' + dizDb(f.vol || 0), 'aria-label': 'Volume de ' + nomeFaixa(k), onpointerdown: () => { antes = foto(); }, oninput: (e) => { antes ||= foto(); ed.faixas[k] = { ...ed.faixas[k], vol: +e.target.value }; e.target.title = 'Volume da faixa: ' + dizDb(+e.target.value); M.ganhos(); }, onchange: (e) => { fecharAjuste(antes); antes = null; e.target.blur(); } })), p);
+        h('input', { type: 'range', 'data-vol': k, min: -30, max: 12, step: .5, value: String(f.vol || 0), title: 'Volume da faixa: ' + dizDb(f.vol || 0), 'aria-label': 'Volume de ' + nomeFaixa(k), onpointerdown: () => { antes = foto(); }, oninput: (e) => { antes ||= foto(); ed.faixas[k] = { ...ed.faixas[k], vol: +e.target.value }; e.target.title = 'Volume da faixa: ' + dizDb(+e.target.value); M.ganhos(); }, onchange: (e) => { fecharAjuste(antes); antes = null; e.target.blur(); if (k === FUNDO && !sel) inspetor(); } })), p);
     }));
     pintarTrecho();
   }
@@ -207,6 +207,13 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
   const chave = (nome, k) => h('label.chave', h('input', { type: 'checkbox', checked: ed[k], onchange: (e) => mudar(() => { ed[k] = e.target.checked; }) }), h('span', nome));
   let vozEm = 'fala';
   function porVoz(v) { const x = achado(); if (!x) return; const p = cena.lines[x.i]?.char; mudar(() => { for (const c of ed.clipes) if (c.id === x.id || c.k === 'take' && c.faixa === x.faixa && (vozEm === 'geral' || vozEm === 'papel' && cena.lines[c.i]?.char === p)) Object.assign(c, { fx: v.fx, aj: v.aj && { ...v.aj } }); }); }
+  /** Volume de cada personagem e do som de fundo, num lugar só. Mexe ao vivo, com o vídeo tocando. */
+  function mesa() {
+    const papeis = [...new Set(cena.lines.map((l) => l.char))], vivo = { vivo: () => M.ganhos(), cheio: false }; if (!papeis.length) return null;
+    const volta = { ...vivo, vivo: () => { M.ganhos(); const f = pistas.querySelector(`[data-vol="${FUNDO}"]`); if (f) { f.value = ed.faixas[FUNDO].vol; f.title = 'Volume da faixa: ' + dizDb(+f.value); } } };
+    return h('div.ed-mesa', h('h3', 'Volume dos personagens'), papeis.map((c) => regulador(c, -30, 12, .5, ed.papeis?.[c] || 0, dizDb, (v) => { ed.papeis = { ...ed.papeis, [c]: v }; }, vivo)),
+      cena.backing && [h('h3', 'Som do vídeo'), regulador('Som de fundo', -30, 12, .5, ed.faixas[FUNDO]?.vol || 0, dizDb, (v) => { ed.faixas[FUNDO] = { ...ed.faixas[FUNDO], vol: v }; }, volta)]);
+  }
   function inspetor() {
     const x = achado();
     if (marca[0] != null && marca[1] != null && !x) return put(lado, h('h2', 'Trecho marcado'), h('p.nota', `De ${relogio(marca[0])} a ${relogio(marca[1])}.`), h('div.acoes', btn('Tirar esse trecho', { kind: 'prim', key: 'Del', onclick: tirarMarcado }), btn('Desmarcar', { key: 'Esc', onclick: () => { marca = [null, null]; pintarTrecho(); inspetor(); } })));
@@ -221,7 +228,7 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
         regulador('Volume', -30, 18, .5, x.vol || 0, dizDb, (v) => { x.vol = v; }), regulador('Entrada suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fi || 0, seg, (v) => { x.fi = v; }), regulador('Saída suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fo || 0, seg, (v) => { x.fo = v; }),
         voz && painelVoz({ valor: { fx: x.fx, aj: x.aj }, volume: false, mudou: (v) => porVoz(v), alem: escolha('Vale pra', [['fala', 'Só este pedaço'], ['papel', 'Todas de ' + l.char], ['geral', 'Todas de ' + nomeFaixa(x.faixa)]].filter(([k]) => k !== 'papel' || new Set(ed.clipes.filter((c) => c.faixa === x.faixa).map((c) => cena.lines[c.i]?.char)).size > 1), vozEm, (k) => { vozEm = k; if (k !== 'fala') porVoz({ fx: x.fx, aj: x.aj }); }) }));
     }
-    put(lado, h('h2', 'Vídeo todo'), regulador('Volume geral', -30, 12, .5, ed.vol || 0, dizDb, (v) => { ed.vol = v; }, { vivo: () => M.ganhos(), cheio: false }), regulador('Começar escuro', 0, 5, .1, ed.abre || 0, seg, (v) => { ed.abre = v; }), regulador('Terminar escuro', 0, 5, .1, ed.fecha || 0, seg, (v) => { ed.fecha = v; }),
+    put(lado, h('h2', 'Vídeo todo'), regulador('Volume geral', -30, 12, .5, ed.vol || 0, dizDb, (v) => { ed.vol = v; }, { vivo: () => M.ganhos(), cheio: false }), mesa(), regulador('Começar escuro', 0, 5, .1, ed.abre || 0, seg, (v) => { ed.abre = v; }), regulador('Terminar escuro', 0, 5, .1, ed.fecha || 0, seg, (v) => { ed.fecha = v; }),
       cena.lines.length > 0 && h('div.ed-chaves', chave('Legenda no vídeo', 'legenda'), takes.length > 0 && chave('Nome de quem dubla', 'nome')), h('p.nota', 'Clique num pedaço da linha do tempo pra mexer só nele. Segure Shift e arraste pra marcar um trecho e tirar.'),
       feitos.length > 0 && h('div.acoes', btn('Voltar ao original', { kind: 'mini', onclick: async () => { if (await perguntar('Voltar ao original?', 'Tira todos os cortes e ajustes desta edição. Dá pra desfazer depois.', 'Voltar ao original')) mudar(() => { ed = criarEdicao(cena, takes); sel = null; }); } })));
   }

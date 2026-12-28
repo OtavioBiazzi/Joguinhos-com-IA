@@ -68,6 +68,15 @@ export const FACES = BOCAS.length;
 // Fotos ficam fora do estado da sala para não pesar em cada atualização.
 export const fotos = new Map();
 export const fotoValida = (f) => typeof f === 'string' && f.length < 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f);
+// Banner do perfil: imagem (viaja separada, como a foto) ou duas cores escolhidas. Sem nada, puxa a cor da pessoa.
+export const capas = new Map();
+export const MOLDURAS = [['', 'Sem'], ['lisa', 'Lisa'], ['neon', 'Neon'], ['ouro', 'Ouro'], ['arco', 'Arco-íris'], ['fita', 'Listrada']];
+const cor6 = (c) => /^#[0-9a-f]{6}$/i.test(c) ? c : '';
+export function fundoDaCapa(p) {
+  const f = p?.capa ?? capas.get(p?.id); if (fotoValida(f)) return `url("${f}") center/cover`;
+  const a = cor6(p?.capaA) || cor6(p?.color) || COLORS[0]; return `linear-gradient(120deg, ${a}, ${cor6(p?.capaB) || `color-mix(in srgb, ${a} 35%, #0c0c0e)`})`;
+}
+export const temCapa = (p) => !!(cor6(p?.capaA) || fotoValida(p?.capa ?? capas.get(p?.id)));
 const fotoDe = (p) => { const f = p?.foto ?? fotos.get(p?.id); return fotoValida(f) ? f : ''; };
 const num = (v, d) => Number.isFinite(+v) ? +v : d;
 function fundoDoRosto(p) {
@@ -83,7 +92,7 @@ export const rostoSVG = (p, a) => `<svg xmlns="http://www.w3.org/2000/svg" viewB
 export function avatar(p, size = 40, abertura = .55) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', '0 0 100 100'); s.setAttribute('width', size); s.setAttribute('height', size);
-  s.setAttribute('class', 'avatar'); s.setAttribute('aria-hidden', 'true');
+  const m = MOLDURAS.some(([k]) => k && k === p?.moldura) ? p.moldura : ''; s.setAttribute('class', 'avatar' + (m ? ' com-moldura m-' + m : '')); if (m) { s.style.setProperty('--m', Math.max(2, Math.round(size * .055)) + 'px'); s.style.setProperty('--c', cor6(p.color) || COLORS[0]); } s.setAttribute('aria-hidden', 'true');
   // abrir(0..1) faz a boca acompanhar a voz; a foto fica parada e só a boca é redesenhada
   s.innerHTML = fundoDoRosto(p) + '<g></g>'; const g = s.lastChild;
   let antes = -1; s.abrir = (a) => { a = Math.round(Math.max(0, Math.min(1, a || 0)) * 32) / 32; const k = [a, p?.face, p?.bx, p?.by, p?.bs, p?.bocaFoto].join(); if (k === antes) return; antes = k; g.innerHTML = bocaDoRosto(p, a); };

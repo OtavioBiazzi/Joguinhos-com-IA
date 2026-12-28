@@ -2,7 +2,7 @@
 import { encaixar } from './papeis.js';
 import { PEER } from './config.js';
 import { VERSAO, ajustes, salvar, REGRAS } from './ajustes.js';
-import { fotos, fotoValida } from './ui.js';
+import { fotos, capas, fotoValida, MOLDURAS } from './ui.js';
 import { packs } from './banco.js';
 import { limparAjuste, limparFx } from './audio.js';
 import { MODOS, COM_TAKES, dubla, roteiroDe, montarTelefone, correnteDe, chaveDo } from './modos.js';
@@ -21,9 +21,10 @@ async function pegarLugar(cod) {
   const meu = sessionStorage.getItem('pid') || (l?.cod === cod && Date.now() - l.em < 6 * 3600e3 && l.pid); if (meu && await prender(meu)) sessionStorage.setItem('pid', meu); else { sessionStorage.removeItem('pid'); await prender(meuPid()); }
 }
 const guardarLugar = (cod, pid) => localStorage.setItem('dublai-lugar', JSON.stringify({ cod, pid, em: Date.now() }));
-const perfil = () => ({ name: ajustes.nome.slice(0, 16) || 'Dublador', bordao: ajustes.bordao, color: ajustes.color, face: ajustes.face, bocaFoto: ajustes.bocaFoto, bx: ajustes.bx, by: ajustes.by, bs: ajustes.bs, numeros: ajustes.numeros });
+const perfil = () => ({ name: ajustes.nome.slice(0, 16) || 'Dublador', bordao: ajustes.bordao, bio: ajustes.bio, capaA: ajustes.capaA, capaB: ajustes.capaB, moldura: ajustes.moldura, color: ajustes.color, face: ajustes.face, bocaFoto: ajustes.bocaFoto, bx: ajustes.bx, by: ajustes.by, bs: ajustes.bs, numeros: ajustes.numeros });
 const faixa = (v, a, b, d) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d;
-const limparPerfil = (p) => ({ name: String(p?.name || 'Dublador').slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(p?.color) ? p.color : '#ff4326', bordao: String(p?.bordao || '').slice(0, 40), face: Math.abs(p?.face | 0) % 12, bocaFoto: p?.bocaFoto !== false, bx: faixa(p?.bx, 0, 100, 50), by: faixa(p?.by, 0, 100, 70), bs: faixa(p?.bs, .15, 1.2, .5), numeros: Object.fromEntries(['cenas', 'falas', 'trofeus'].map((k) => [k, faixa(p?.numeros?.[k], 0, 99999, 0) | 0])) });
+const cor = (c) => /^#[0-9a-f]{6}$/i.test(c) ? c : '';
+const limparPerfil = (p) => ({ bio: String(p?.bio || '').slice(0, 160), capaA: cor(p?.capaA), capaB: cor(p?.capaB), moldura: MOLDURAS.some(([k]) => k === p?.moldura) ? p.moldura : '', name: String(p?.name || 'Dublador').slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(p?.color) ? p.color : '#ff4326', bordao: String(p?.bordao || '').slice(0, 40), face: Math.abs(p?.face | 0) % 12, bocaFoto: p?.bocaFoto !== false, bx: faixa(p?.bx, 0, 100, 50), by: faixa(p?.by, 0, 100, 70), bs: faixa(p?.bs, .15, 1.2, .5), numeros: Object.fromEntries(['cenas', 'falas', 'trofeus'].map((k) => [k, faixa(p?.numeros?.[k], 0, 99999, 0) | 0])) });
 const txt = (v, n = 160) => String(v ?? '').slice(0, n);
 // Pedido que veio de um convidado: só aceita cena do GameBanana e remonta os endereços aqui.
 function limparPedido(k) {
@@ -51,7 +52,7 @@ class Sala extends EventTarget {
     this.fechar(true); this.partida = (this.partida || 0) + 1;
     Object.assign(this, { ativa: true, modo, pid: meuPid(), takes: new Map(), conns: new Map(), cena: null, codigo: '' });
     this.estado = { fase: 'sala', pack: null, players: [], cast: {}, rodada: 0, fila: [], pedidos: [], modo: 'normal', roteiro: null, regras: { ...ajustes.regras }, votacao: null, versao: VERSAO }; this.avisouVersao = false;
-    fotos.clear(); if (ajustes.foto) fotos.set(this.pid, ajustes.foto);
+    fotos.clear(); if (ajustes.foto) fotos.set(this.pid, ajustes.foto); capas.clear(); if (ajustes.capa) capas.set(this.pid, ajustes.capa);
     if (modo !== 'convidado') this.estado.players.push({ id: this.pid, ...perfil(), host: true, on: true, prog: 0, feitas: 0, total: 0, pronto: false });
   }
   solo() { this.iniciar('solo'); this.sync(); }
@@ -91,7 +92,7 @@ class Sala extends EventTarget {
       const sem = () => { this.sumiu = true; falha('Não achei nenhuma sala com esse código'); };
       const t = setTimeout(() => falha('Não consegui conectar ao anfitrião. Pode ser a rede de um de vocês.'), prazo);
       this.addEventListener('sem-sala', sem);
-      c.on('open', () => { c.send({ t: 'oi', pid: this.pid, perfil: perfil(), versao: VERSAO, cena: this.cena ? this.carregando : '' }); if (ajustes.foto) c.send({ t: 'foto', foto: ajustes.foto }); });
+      c.on('open', () => { c.send({ t: 'oi', pid: this.pid, perfil: perfil(), versao: VERSAO, cena: this.cena ? this.carregando : '' }); if (ajustes.foto) c.send({ t: 'foto', foto: ajustes.foto }); if (ajustes.capa) c.send({ t: 'capa', capa: ajustes.capa }); });
       this.vigiar(c);
       c.on('data', (m) => {
         if (m?.t === 'cheia') return falha('A sala já está com 8 pessoas');
@@ -189,6 +190,7 @@ class Sala extends EventTarget {
         else this.estado.players.push({ id: pid, ...limparPerfil(m.perfil), peer: c.peer, on: true, prog: 0, feitas: 0, total: 0, pronto: false });
         this.sync(); if (m.versao !== VERSAO) { const n = limparPerfil(m.perfil).name; this.avisar('aviso', `${n} está com outra versão do site. Peça pra recarregar com Ctrl+F5.`); this.falar(pid, `Seu site está em outra versão (a da sala é ${VERSAO}). Recarregue com Ctrl+F5.`); }
         for (const [id, foto] of fotos) c.send({ t: 'foto', pid: id, foto });
+        for (const [id, capa] of capas) c.send({ t: 'capa', pid: id, capa });
         for (const t of this.takes.values()) c.send({ t: 'take', ...t });
       } else if (pid && m?.t === 'sai') c.close(); else if (pid) this.tratar(pid, m, c);
     });
@@ -241,6 +243,7 @@ class Sala extends EventTarget {
     const s = this.estado, p = s.players.find((x) => x.id === pid); if (!p) return;
     if (m.t === 'perfil') Object.assign(p, limparPerfil(m.perfil));
     else if (m.t === 'foto') { if (m.foto && !fotoValida(m.foto)) return; if (m.foto) fotos.set(pid, m.foto); else fotos.delete(pid); this.transmitir({ t: 'foto', pid, foto: m.foto }); }
+    else if (m.t === 'capa') { if (m.capa && !fotoValida(m.capa)) return; if (m.capa) capas.set(pid, m.capa); else capas.delete(pid); this.transmitir({ t: 'capa', pid, capa: m.capa }); }
     else if (m.t === 'tenho') p.tem = [...new Set([...(p.tem || []), txt(m.key, 60)])].slice(-12);
     else if (m.t === 'pedir') return this.pedirCena(p, m);
     else if (m.t === 'resposta' && p.host) return this.responderPedido(m);
@@ -414,6 +417,7 @@ class Sala extends EventTarget {
       this.estado = m.estado; this.mudou();
     } else if (m.t === 'take') this.takes.set(m.pid + ':' + m.i, m);
     else if (m.t === 'foto') { if (fotoValida(m.foto)) fotos.set(m.pid, m.foto); else fotos.delete(m.pid); this.avisar('mudou'); }
+    else if (m.t === 'capa') { if (fotoValida(m.capa)) capas.set(m.pid, m.capa); else capas.delete(m.pid); this.avisar('mudou'); }
     else if (m.t === 'play') this.avisar('play', m);
     else if (m.t === 'ctl') this.avisar('ctl', m);
     else if (m.t === 'edicao') this.avisar('edicao', m);
@@ -503,7 +507,7 @@ class Sala extends EventTarget {
       this.cena = cena; this.prog(1); this.avisar('mudou'); this.adiantar();
     } catch (e) { console.error(e); if (valido()) this.prog(0, e.message); }
   }
-  novoPerfil() { if (this.ativa) { this.agir({ t: 'perfil', perfil: perfil() }); this.agir({ t: 'foto', foto: ajustes.foto }); } }
+  novoPerfil() { if (this.ativa) { this.agir({ t: 'perfil', perfil: perfil() }); this.agir({ t: 'foto', foto: ajustes.foto }); this.agir({ t: 'capa', capa: ajustes.capa }); } }
   link() { return location.origin + location.pathname + '#sala=' + this.codigo; }
   // O dono foi embora: a sala continua com outra pessoa. Sem mais ninguém, acaba.
   despedir() { const h = this.herdeiro(); this.transmitir(h ? { t: 'novo-dono', pid: h.id, ger: (this.estado.ger || 0) + 1, saiu: true } : { t: 'tchau' }); return !!h; }

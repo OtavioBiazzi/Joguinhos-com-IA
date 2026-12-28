@@ -1,6 +1,6 @@
 import { h, btn, icon, avatar, toast, put, fmtTime, perguntar } from '../ui.js';
 import { ajustes, salvar, contar, vozDe, guardarVozDe } from '../ajustes.js';
-import { mic, Mistura, acordar, bufferDoTake, picosDe, limparAjuste, limparFx, nomeFx, permissaoMic } from '../audio.js';
+import { mic, Mistura, acordar, bufferDoTake, picosDe, limparAjuste, limparFx, dizerVoz, permissaoMic } from '../audio.js';
 import { Palco } from '../palco.js';
 import { sala } from '../sala.js';
 import { legendaDe, traduzirCena, temTradutor } from '../traduzir.js';
@@ -28,19 +28,33 @@ export function telaGravar({ volta } = {}) {
   const turma = h('aside.turma'), quem = h('span.quem'), contador = h('span'), fala = h('p.fala'), onda = h('canvas.onda', { width: 880, height: 120, title: 'Clique pra ouvir daqui', onclick: (e) => { const l = linhas[i]; ouvir(meus.has(l.i) ? 'meu' : guia, Math.max(.01, Math.min(l.dur, e.offsetX / onda.clientWidth * (ANTES + l.dur + SOBRA) - ANTES))); } }), tira = h('div.tira', { role: 'tablist', 'aria-label': 'Suas falas' });
   const contagem = h('div.contagem'), osd = h('div.osd'), relogio = h('div.osd.direita'), moldura = h('div.moldura', palco.canvas, contagem, osd, relogio);
   // No Improviso a fala original não toca em lugar nenhum: no lugar dela dá pra ver a cena com o som de fundo.
-  const guia = inventa ? 'cena' : 'original', bOrig = btn(inventa ? 'Ver a cena' : 'Original', { ic: 'play', key: 'O', onclick: () => ouvir(guia) }), ocupado = () => modo === 'rec' || modo === 'salvando';
-  const bProx = btn('Próxima', { ic: 'arrow-right', kind: 'prim grande segue', key: 'Enter', title: 'Pula pra próxima fala sem gravação', onclick: () => proxima() });
+  const guia = inventa ? 'cena' : 'original', bOrig = btn(inventa ? 'Ver a cena' : 'Original', { ic: 'play', title: 'Ouvir como é na cena (tecla O)', onclick: () => ouvir(guia) }), ocupado = () => modo === 'rec' || modo === 'salvando';
+  const bProx = btn('Próxima', { ic: 'arrow-right', kind: 'prim segue', key: 'Enter', title: 'Pula pra próxima fala sem gravação', onclick: () => proxima() });
   const bRec = h('button.rec', { type: 'button', onclick: () => modo === 'rec' ? pararRec() : gravar() });
-  const bMeu = btn('Meu take', { ic: 'headphones', key: 'P', onclick: () => ouvir('meu') });
-  const bAntes = btn('Voltar take', { ic: 'rotate-ccw', key: 'Z', kind: 'volta-take', title: 'Regravou sem querer? Volta pra gravação anterior desta fala. Clique de novo pra desfazer', onclick: () => voltarTake() });
-  const nivel = h('i'), bFim = btn(volta ? 'Pronto, usar essas' : 'Terminei', { ic: 'check', kind: 'prim grande segue', onclick: terminar });
+  const bMeu = btn('Meu take', { ic: 'headphones', title: 'Ouvir o que você gravou (tecla P)', onclick: () => ouvir('meu') });
+  const bAntes = btn('Voltar take', { ic: 'rotate-ccw', kind: 'mini ghost volta-take', title: '(Tecla Z) Regravou sem querer? Volta pra gravação anterior desta fala. Clique de novo pra desfazer', onclick: () => voltarTake() });
+  const nivel = h('i'), bFim = btn(volta ? 'Pronto, usar essas' : 'Terminei', { ic: 'check', kind: 'prim segue', onclick: terminar });
   // Voz: um painel só, do lado do vídeo. A escolha vale pra uma fala, pro personagem ou pra tudo.
-  const papeis = [...new Set(linhas.map((l) => l.char))], rVale = h('div'), cMantem = h('input', { type: 'checkbox', checked: !!ajustes.manter, onchange: () => { if (cMantem.checked) salvar({ manter: { fx: fx[i] || '', aj: ajs[i] || null } }); else { salvar({ manter: null }); toast('As próximas cenas voltam a começar com a voz normal'); } cMantem.blur(); } });
-  const painel = painelVoz({ mudou: aplicarVoz, alem: h('div.vale-voz', rVale, h('label.chave', cMantem, h('span', 'Começar as próximas cenas com essa voz'))) });
+  // Volume é acerto de uma cena só: mexido sem querer, ele ia junto pra todas as próximas.
+  const paraDepois = (v) => ({ fx: v.fx || '', aj: limparAjuste({ ...v.aj, ganho: 0 }) });
+  const papeis = [...new Set(linhas.map((l) => l.char))], rVale = h('div'), cMantem = h('input', { type: 'checkbox', checked: !!ajustes.manter, onchange: () => { if (cMantem.checked) salvar({ manter: paraDepois({ fx: fx[i], aj: ajs[i] }) }); else { salvar({ manter: null }); toast('As próximas cenas voltam a começar com a voz normal'); } cMantem.blur(); } });
+  const painel = painelVoz({ mudou: aplicarVoz, alem: h('div.vale-voz', rVale, h('label.chave', cMantem, h('span', 'Começar as próximas cenas com essa voz', h('small', 'O volume não vai junto')))) });
   const lado = h('aside.lado-voz', { hidden: true }, h('header', h('h2', 'Voz'), btn('', { ic: 'x', kind: 'mini ghost', title: 'Fechar', onclick: () => abrirVoz(false) })), painel);
-  const bVoz = btn('', { title: 'Efeitos e ajustes da sua voz', onclick: () => abrirVoz(lado.hidden) });
+  const bVoz = btn('', { ic: 'microfone', kind: 'mini', title: 'Efeitos e ajustes da sua voz', onclick: () => abrirVoz(lado.hidden) }), bNormal = btn('', { ic: 'x', kind: 'mini', title: 'Voltar pra voz normal', onclick: () => vozNormal() }), voz = h('div.voz-chip', bVoz, bNormal);
+  function vozNormal() {
+    if (ocupado()) return; const era = { fx: fx[i] || '', aj: ajs[i] || null }, k = i, onde = vale(); aplicarVoz({ fx: '', aj: null });
+    toast('Voz normal em ' + (onde === 'fala' ? 'uma fala' : onde === 'geral' ? 'todas as suas falas' : 'todas as falas de ' + linhas[k].char), '', ['Desfazer', () => { if (morto || ocupado() || enviado) return; if (modo) parar(); i = k; aplicarVoz(era); }]);
+  }
   function abrirVoz(sim) { lado.hidden = !sim; tela.classList.toggle('com-voz', sim); bVoz.setAttribute('aria-expanded', String(sim)); desenhaOnda(); }
   const vale = () => ajustes.vozEm === 'geral' && papeis.length < 2 ? 'papel' : ajustes.vozEm;
+  // Um personagem por vez: todas as falas de um, depois as do outro, na ordem em que eles aparecem. Desligado, segue a cena.
+  const naCena = [...linhas], porPapel = () => !!ajustes.porPapel && papeis.length > 1, faltaDe = (c) => linhas.filter((l) => l.char === c && !meus.has(l.i)).length;
+  function arrumarOrdem() {
+    const agora = linhas[i], voz = new Map(linhas.map((l, k) => [l, [fx[k], ajs[k]]])); linhas.splice(0, linhas.length, ...(porPapel() ? papeis.flatMap((c) => naCena.filter((l) => l.char === c)) : naCena));
+    linhas.forEach((l, k) => { [fx[k], ajs[k]] = voz.get(l); }); i = Math.max(0, linhas.indexOf(agora));
+  }
+  /** Vai pra primeira fala que falta desse personagem, ou pra primeira dele se já gravou todas. */
+  const irPapel = (c) => { const k = linhas.findIndex((l) => l.char === c && !meus.has(l.i)); trocar(k < 0 ? linhas.findIndex((l) => l.char === c) : k); };
   let valeDe = '';
   function pintarVale() {
     const c = linhas[i].char, k = c + ajustes.vozEm; if (k === valeDe) return; valeDe = k;
@@ -48,19 +62,19 @@ export function telaGravar({ volta } = {}) {
   }
   function aplicarVoz(v) {
     const onde = vale(), c = linhas[i].char, meu = meus.has(linhas[i].i);
-    if (onde !== 'fala') { for (const p of onde === 'geral' ? papeis : [c]) guardarVozDe(sala.chave(), p, v); if (cMantem.checked) salvar({ manter: v }); }
+    if (onde !== 'fala') { for (const p of onde === 'geral' ? papeis : [c]) guardarVozDe(sala.chave(), p, v); if (cMantem.checked) salvar({ manter: paraDepois(v) }); }
     linhas.forEach((l, k) => { if (k !== i && (onde === 'fala' || onde === 'papel' && l.char !== c)) return; fx[k] = v.fx; ajs[k] = v.aj; const t = meus.get(l.i); if (t) { meus.set(l.i, { ...t, fx: v.fx, aj: v.aj }); if (!volta) mandar(l.i); } });
     if (modo) parar(); if (meu) ouvir('meu'); else pintar();
   }
   // Fala que ainda não gravou começa com a voz do personagem ou, se não tiver, com a que a pessoa mantém entre cenas.
-  function vozesDeInicio() { linhas.forEach((l, k) => { const v = vozDe(sala.chave(), l.char) || ajustes.manter; if (v && !meus.has(l.i)) { fx[k] = limparFx(v.fx); ajs[k] = limparAjuste(v.aj); } }); }
+  function vozesDeInicio() { linhas.forEach((l, k) => { const v = vozDe(sala.chave(), l.char) || (ajustes.manter && paraDepois(ajustes.manter)); if (v && !meus.has(l.i)) { fx[k] = limparFx(v.fx); ajs[k] = limparAjuste(v.aj); } }); }
   const g = onda.getContext('2d'), avisoMic = h('div.aviso-mic', { hidden: true }), mandados = new Map(), antes = new Map(); let trad = '';
   // Voltou pra regravar, ou caiu e entrou de novo: os takes continuam aqui.
   linhas.forEach((l, k) => { const t = sala.takes.get(sala.pid + ':' + l.i); if (t) { meus.set(l.i, t); mandados.set(l.i, t); antes.set(l.i, t); fx[k] = t.fx || ''; ajs[k] = t.aj || null; } });
   // Fala sem take é partida nova: o que sobrou da outra não vale. Take que veio de outra pessoa entra na conta.
   for (const k of [...historia.keys()]) if (!meus.has(k)) historia.delete(k);
   for (const [k, t] of meus) { const x = historia.get(k), n = x ? x.l.findIndex((y) => igual(y.pcm, t.pcm)) : -1; if (n < 0) anotar(k, t); else { x.n = n; x.l[n].pcm = t.pcm; } }
-  vozesDeInicio(); if (meus.size && meus.size < linhas.length) i = linhas.findIndex((l) => !meus.has(l.i)); tela.ocupada = () => ocupado() || perguntando;
+  vozesDeInicio(); if (porPapel()) { arrumarOrdem(); i = 0; } if (meus.size && meus.size < linhas.length) i = linhas.findIndex((l) => !meus.has(l.i)); tela.ocupada = () => ocupado() || perguntando;
   // Chegou na última fala e deixou alguma pra trás: mostra quais, por cima do vídeo parado, pra nada sair do lugar.
   let viuFim = false; const pulos = h('div.pulou', { hidden: true }), puladas = () => linhas.filter((l) => !meus.has(l.i)), nFalas = (n) => n === 1 ? '1 fala' : `${n} falas`;
   function pintarPulos() {
@@ -73,21 +87,22 @@ export function telaGravar({ volta } = {}) {
     avisoMic.hidden = !erro; if (erro) put(avisoMic, h('p', erro), btn('Tentar de novo', { kind: 'mini prim', onclick: abrirMic }), btn('Escolher microfone', { kind: 'mini', onclick: () => abrirConfig({ aba: 'Som' }) })); return !erro;
   }
   // Botão embaixo da legenda. Ligou uma vez, as próximas cenas em outro idioma já vêm traduzidas.
-  let emPt = false; const bTrad = btn('', { kind: 'mini', onclick: () => {
+  let emPt = false; const bTrad = btn('', { kind: 'mini ghost traduz', onclick: () => {
     if (!temTradutor) return toast('A tradução só funciona no Chrome do PC, atualizado.', 'erro');
     if (ajustes.traduzir && !trad) salvar({ traduzir: false }); else { salvar({ traduzir: true }); trad = 'Traduzindo…'; traduzir(); } pessoas(); botaoTrad(); pintar();
   } });
-  function botaoTrad() { bTrad.hidden = inventa || emPt || !linhas.some((l) => l.caption); bTrad.disabled = /^(Traduzindo|Baixando)/.test(trad); put(bTrad, h('span', trad || (ajustes.traduzir && temTradutor ? 'Ver no idioma original' : 'Traduzir pro português'))); }
+  function botaoTrad() { bTrad.hidden = inventa || emPt || !linhas.some((l) => l.caption); bTrad.disabled = /^(Traduzindo|Baixando)/.test(trad); put(bTrad, h('span', trad || (ajustes.traduzir && temTradutor ? 'Ver no original' : 'Traduzir'))); }
   async function traduzir() { trad = 'Traduzindo…'; botaoTrad(); try { emPt = await traduzirCena(cena, (x) => { trad = x; pessoas(); botaoTrad(); }) === 'ja'; trad = ''; } catch (e) { trad = e.message; } botaoTrad(); if (!morto) { pessoas(); pintar(); } }
 
   // Uma vez só: recriar a cada novidade da sala soltaria a barra da mão de quem está arrastando.
-  const opcoes = h('div.opcoes', lembreteDiscord(), !inventa && h('label.chave', h('input', { type: 'checkbox', checked: ajustes.vozGuia, disabled: !ajustes.fone, onchange: (e) => salvar({ vozGuia: e.target.checked }) }), h('span', h('b', 'Voz guia'), h('small', ajustes.fone ? 'Original baixinho no fone' : 'Precisa estar de fone'))),
-    h('label', 'Som de fundo', h('input', { type: 'range', min: 0, max: 1, step: .05, value: String(ajustes.fundo), oninput: (e) => salvar({ fundo: +e.target.value }) })));
-  const lista = h('div.lista-turma'); turma.append(botaoLado(), lista, opcoes);
+  // O que se mexe de vez em quando fica recolhido, pra tela sobrar pro vídeo.
+  const opcoes = h('details.opcoes', { open: !!ajustes.opcoesAbertas, ontoggle: () => { if (opcoes.open !== !!ajustes.opcoesAbertas) salvar({ opcoesAbertas: opcoes.open }); } }, h('summary', { onclick: (e) => e.currentTarget.blur() }, 'Opções'), h('div', papeis.length > 1 && h('label.chave', h('input', { type: 'checkbox', checked: !!ajustes.porPapel, onchange: (e) => { if (ocupado()) { e.target.checked = !e.target.checked; return; } if (modo) parar(); salvar({ porPapel: e.target.checked }); arrumarOrdem(); viuFim = false; e.target.blur(); pintar(); } }), h('span', h('b', 'Um personagem por vez'), h('small', 'Grava todas as falas de um, depois do outro'))), !inventa && h('label.chave', h('input', { type: 'checkbox', checked: ajustes.vozGuia, disabled: !ajustes.fone, onchange: (e) => salvar({ vozGuia: e.target.checked }) }), h('span', h('b', 'Voz guia'), h('small', ajustes.fone ? 'Original baixinho no fone' : 'Precisa estar de fone'))),
+    h('label', 'Som de fundo', h('input', { type: 'range', min: 0, max: 1, step: .05, value: String(ajustes.fundo), onpointerup: (e) => { const x = e.currentTarget; setTimeout(() => x.blur()); }, oninput: (e) => salvar({ fundo: +e.target.value }) }))));
+  const lista = h('div.lista-turma'); const mute = lembreteDiscord(); turma.append(botaoLado(), lista, mute || '', opcoes);
   function pessoas() {
     const s = sala.estado; if (!s) return;
     put(lista, s.players.filter((p) => volta ? p.id === sala.pid : p.total || p.on).sort((a, b) => !a.total - !b.total).map((p) => h('div.pessoa', { class: (p.pronto ? 'ok' : p.on ? '' : 'fora') + (p.id === sala.pid ? ' eu' : '') }, rostoDe(p, 38), h('div', h('b', p.name), p.total > 0 && h('small.faz', { title: sala.papeisDe(p.id) }, sala.papeisDe(p.id)), p.total > 0 ? h('div.barra', h('i', { style: { width: p.feitas / p.total * 100 + '%' } })) : h('small.faz', p.prog < 1 ? `Baixando a cena, ${Math.round(p.prog * 100)}%` : 'Plateia')), p.total > 0 && h('small', p.pronto ? icon('check', 18) : `${p.feitas}/${p.total}`))), !enviado && linhas.length > 0 && caiu());
-    opcoes.hidden = !linhas.length || enviado;
+    opcoes.hidden = !linhas.length || enviado; if (mute) mute.hidden = opcoes.hidden;
     if (enviado || !linhas.length) espera();
   }
   async function noLugar(p) {
@@ -110,9 +125,9 @@ export function telaGravar({ volta } = {}) {
     const texto = legendaDe(cena, l) || (inventa ? 'Invente essa fala' : '(sem legenda, ouça o original)'); if (fala.texto !== texto) { fala.texto = texto; fala.classList.toggle('longa', texto.length > 64); let n = 0; put(fala, texto.split(/\s+/).map((p) => { const x = h('span.pal', p); x.de = n; n += x.tam = p.length + 1; return [x, ' ']; })); fala.total = n; }
     moldura.className = 'moldura ' + modo;
     put(bRec, modo === 'rec' ? icon('square', 26) : tem ? icon('rotate-ccw', 26) : h('span.bola'), modo === 'rec' ? 'Parar' : modo === 'salvando' ? 'Guardando…' : !sobra ? 'Acabaram os takes' : tem ? (limite ? `Regravar (${sobra})` : 'Regravar') : 'Gravar', h('kbd', 'Espaço'));
-    bRec.classList.toggle('on', modo === 'rec'); bRec.disabled = modo === 'salvando' || !sobra && modo !== 'rec'; bOrig.disabled = ocupado(); bMeu.disabled = !tem || ocupado(); bAntes.disabled = ocupado() || !(historia.get(l.i)?.l.length > 1); lado.inert = ocupado(); painel.por({ fx: fx[i], aj: ajs[i] }); pintarVale(); put(bVoz, h('span', 'Voz: ' + (fx[i] || !ajs[i] ? nomeFx(fx[i]) : 'Ajustada')));
-    put(tira, linhas.map((x, k) => h('button', { role: 'tab', 'aria-selected': String(k === i), class: meus.has(x.i) ? 'ok' : '', title: legendaDe(cena, x), disabled: ocupado(), onclick: () => trocar(k) }, h('b', fmtTime(x.times[0])), h('span', legendaDe(cena, x) || x.char))));
-    const aba = tira.children[i]; if (aba) { tira.scrollLeft = aba.offsetLeft - (tira.clientWidth - aba.offsetWidth) / 2; tira.scrollTop = aba.offsetTop - (tira.clientHeight - aba.offsetHeight) / 2; }
+    bRec.classList.toggle('on', modo === 'rec'); bRec.disabled = modo === 'salvando' || !sobra && modo !== 'rec'; bOrig.disabled = ocupado(); bMeu.disabled = !tem || ocupado(); bAntes.disabled = ocupado() || !(historia.get(l.i)?.l.length > 1); lado.inert = ocupado(); painel.por({ fx: fx[i], aj: ajs[i] }); pintarVale(); const dita = dizerVoz(fx[i], ajs[i]); bVoz.lastChild.textContent = dita ? 'Voz: ' + dita : 'Voz normal'; voz.classList.toggle('mudada', !!dita); bNormal.hidden = !dita; bVoz.disabled = bNormal.disabled = ocupado();
+    put(tira, linhas.map((x, k) => [porPapel() && x.char !== linhas[k - 1]?.char && h('button.tira-papel', { type: 'button', disabled: ocupado(), title: 'Ir pras falas de ' + x.char, onclick: () => irPapel(x.char) }, h('b', x.char), h('span', faltaDe(x.char) ? 'falta ' + faltaDe(x.char) : 'pronto')), h('button', { role: 'tab', 'aria-selected': String(k === i), class: meus.has(x.i) ? 'ok' : '', title: legendaDe(cena, x), disabled: ocupado(), onclick: () => trocar(k) }, h('b', fmtTime(x.times[0])), h('span', legendaDe(cena, x) || x.char))]));
+    const aba = tira.querySelectorAll('[role=tab]')[i]; if (aba) { tira.scrollLeft = aba.offsetLeft - (tira.clientWidth - aba.offsetWidth) / 2; tira.scrollTop = aba.offsetTop - (tira.clientHeight - aba.offsetHeight) / 2; }
     bFim.hidden = !volta && meus.size < linhas.length; bFim.disabled = ocupado(); bProx.hidden = !bFim.hidden; bProx.disabled = !tem || ocupado(); // sempre um dos dois no mesmo lugar, pra mesa não pular
     pintarPulos();
     desenhaOnda();
@@ -152,7 +167,7 @@ export function telaGravar({ volta } = {}) {
   }
   function parar() { vez++; mist?.parar(); mist = null; palco.parar(); modo = ''; contagem.textContent = ''; for (const x of fala.children) x.style.setProperty('--p', '0%'); pintar(); }
   /** Pula pra próxima fala sem gravação, dando a volta se precisar. */
-  function proxima() { if (ocupado()) return; for (let n = 1; n <= linhas.length; n++) { const k = (i + n) % linhas.length; if (!meus.has(linhas[k].i)) return trocar(k); } }
+  function proxima() { if (ocupado()) return; for (let n = 1; n <= linhas.length; n++) { const k = (i + n) % linhas.length; if (!meus.has(linhas[k].i)) { const era = linhas[i].char, vai = linhas[k].char; if (porPapel() && vai !== era && !faltaDe(era)) toast(`${era} pronto! Agora é ${vai}.`); return trocar(k); } } }
   function trocar(k) { if (ocupado()) return; if (modo) parar(); i = Math.max(0, Math.min(linhas.length - 1, k)); pintar(); palco.mostrar(linhas[i].times[0]); }
   async function ouvir(q, pulo = 0) {
     const era = modo; if (ocupado()) return; if (modo) parar(); if (era === q && !pulo) return;
@@ -220,8 +235,8 @@ export function telaGravar({ volta } = {}) {
     const k = e.key.toLowerCase(), f = { ' ': () => modo === 'rec' ? pararRec() : gravar(), o: () => ouvir(guia), enter: !bProx.hidden && !bProx.disabled && !e.target.matches('button') && proxima, p: () => ouvir('meu'), z: voltarTake, arrowleft: () => trocar(i - 1), arrowright: () => trocar(i + 1) }[k];
     if (f) { e.preventDefault(); f(); }
   };
-  const centro = h('section.cabine', h('div.rotulo', quem, contador), moldura, fala, bTrad, avisoMic, onda,
-    h('div.controles', btn('', { ic: 'arrow-left', title: 'Fala anterior', onclick: () => trocar(i - 1) }), bOrig, bRec, bMeu, btn('', { ic: 'arrow-right', title: 'Próxima fala', onclick: () => trocar(i + 1) })), h('div.controles2', h('div.medidor', { title: 'Seu microfone' }, 'Mic', h('span', nivel)), bVoz, bAntes, bProx, bFim)); moldura.append(pulos); partes = [...centro.childNodes];
+  const centro = h('section.cabine', h('div.rotulo', quem, voz, bTrad, h('div.pagina', btn('', { ic: 'arrow-left', kind: 'mini ghost', title: 'Fala anterior (seta ←)', onclick: () => trocar(i - 1) }), contador, btn('', { ic: 'arrow-right', kind: 'mini ghost', title: 'Próxima fala (seta →)', onclick: () => trocar(i + 1) }))), moldura, fala, avisoMic, onda,
+    h('div.controles', bOrig, bRec, bMeu, bProx, bFim), h('div.controles2', h('div.medidor', { title: 'Seu microfone' }, 'Mic', h('span', nivel)), bAntes)); moldura.append(pulos); partes = [...centro.childNodes];
   tela.append(turma, centro, lado, tira);
   const permitiu = () => abrirMic(); addEventListener('mic-caiu', permitiu); let perm; permissaoMic().then((p) => { perm = p; p.onchange = () => { if (p.state === 'granted') abrirMic(); }; });
   sala.addEventListener('mudou', pessoas); mic.ouvintes.add(ouvinte); addEventListener('keydown', tecla); sala.addEventListener('voltou', voltou);

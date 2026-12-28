@@ -1,6 +1,6 @@
 // Perfil e configurações: uma janela com abas. O que muda aqui vale na hora.
 import { marcar, semPlaca } from '../leve.js';
-import { h, btn, avatar, toast, modal, put, COLORS, FACES } from '../ui.js';
+import { fundoDaCapa, MOLDURAS, h, btn, avatar, toast, modal, put, COLORS, FACES } from '../ui.js';
 import { ajustes, salvar, VERSAO, DATA } from '../ajustes.js';
 import { mic } from '../audio.js';
 import { painelMic } from './microfone.js';
@@ -30,7 +30,20 @@ export function abrirConfig({ aba = 'Perfil', depois } = {}) {
     const arq = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { usar(arq.files[0]); arq.value = ''; } });
     const usar = async (f) => { const nova = f?.type.startsWith('image/') !== false && await ajustarFoto(f); if (nova) { salvar({ foto: nova }); pintar(); } };
     rosto.ondragover = (e) => e.preventDefault(); rosto.ondrop = (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) usar(e.dataTransfer.files[0]); };
+    // Banner: uma imagem do PC ou duas cores.
+    const capa = h('div.capa-perfil'), capaFerr = h('div.capa-ferr'), molduras = h('div.molduras'), arqCapa = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { usarCapa(arqCapa.files[0]); arqCapa.value = ''; } });
+    const usarCapa = async (f) => { const nova = f?.type.startsWith('image/') !== false && await ajustarFoto(f, 'capa'); if (nova) { salvar({ capa: nova }); pintarCapa(); } };
+    capa.ondragover = (e) => e.preventDefault(); capa.ondrop = (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) usarCapa(e.dataTransfer.files[0]); };
+    const CAPAS = [['#ff4326', '#ffc53d'], ['#7c3aed', '#ec4899'], ['#2563eb', '#22d3ee'], ['#16a34a', '#bef264'], ['#0f172a', '#6366f1'], ['#1f1f24', '#6d7682']];
+    const corLivre = (k, nome) => h('label.cor-livre', nome, h('input', { type: 'color', value: ajustes[k] || (k === 'capaA' ? ajustes.color : '#17171a'), oninput: (e) => { salvar({ capaA: ajustes.capaA || ajustes.color, capaB: ajustes.capaB || '#17171a', [k]: e.target.value }); capa.style.background = fundoDaCapa(ajustes); }, onchange: () => pintarCapa() }));
+    function pintarCapa() {
+      const img = !!ajustes.capa; capa.style.background = fundoDaCapa(ajustes);
+      put(capa, h('button.troca-capa', { type: 'button', onclick: () => arqCapa.click() }, img ? 'Trocar imagem' : 'Pôr uma imagem'));
+      put(capaFerr, img ? h('div.linha', btn('Ajustar banner', { kind: 'mini', title: 'Mover, dar zoom e girar', onclick: () => usarCapa() }), btn('Tirar imagem', { kind: 'mini ghost', onclick: () => { esquecerFoto('capa'); salvar({ capa: '' }); pintarCapa(); } }))
+        : [h('div.capas', CAPAS.map(([a, b], i) => h('button', { type: 'button', 'aria-label': 'Banner ' + (i + 1), 'aria-pressed': String(ajustes.capaA === a && ajustes.capaB === b), style: { background: `linear-gradient(120deg, ${a}, ${b})` }, onclick: () => { salvar({ capaA: a, capaB: b }); pintarCapa(); } }))), h('div.linha', corLivre('capaA', 'De'), corLivre('capaB', 'até'), ajustes.capaA && btn('Voltar ao padrão', { kind: 'mini ghost', onclick: () => { salvar({ capaA: '', capaB: '' }); pintarCapa(); } }))]);
+    }
     const pintar = () => {
+      pintarCapa(); put(molduras, MOLDURAS.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === ajustes.moldura), onclick: () => { salvar({ moldura: k }); pintar(); } }, avatar({ ...ajustes, moldura: k }, 46, .3), h('span', t))));
       const foto = !!ajustes.foto, comBoca = foto && ajustes.bocaFoto; cara = avatar(ajustes, 230);
       put(rosto, foto ? [cara, h('button.troca-foto', { type: 'button', onclick: () => arq.click() }, 'Trocar foto')] : h('button.por-foto', { type: 'button', onclick: () => arq.click() }, h('strong', 'Usar uma foto sua'), h('span', 'Clique, ou arraste a imagem pra cá.')));
       if (comBoca) {
@@ -48,7 +61,9 @@ export function abrirConfig({ aba = 'Perfil', depois } = {}) {
     pintar();
     const n = ajustes.numeros;
     return h('form.perfil-aba', { onsubmit: (e) => { e.preventDefault(); if (!nome.value.trim()) return nome.focus(); salvar({ nome: nome.value.trim(), bordao: bordao.value.trim() }); ok = true; d.close(); depois?.(); } },
-      h('div.perfil-lado', rosto, ferr, arq), h('div.perfil-dados', h('label', { for: 'nome' }, 'Como te chamam?'), nome, h('label', { for: 'bordao' }, 'Seu bordão'), h('input', { id: 'bordao', maxlength: 40, value: ajustes.bordao, placeholder: 'Aparece pra galera na sala', oninput: (e) => salvar({ bordao: e.target.value.trim() }) }),
+      capa, h('div.perfil-lado', rosto, ferr, arq, arqCapa), h('div.perfil-dados', h('label', { for: 'nome' }, 'Como te chamam?'), nome, h('label', { for: 'bordao' }, 'Seu bordão'), h('input', { id: 'bordao', maxlength: 40, value: ajustes.bordao, placeholder: 'Aparece pra galera na sala', oninput: (e) => salvar({ bordao: e.target.value.trim() }) }),
+        h('label', { for: 'bio' }, 'Sobre você'), h('textarea', { id: 'bio', maxlength: 160, rows: 2, placeholder: 'Aparece quando clicam no seu perfil', oninput: (e) => salvar({ bio: e.target.value.trim() }) }, ajustes.bio),
+        h('span.rot', 'Banner'), capaFerr, h('span.rot', 'Moldura da foto'), molduras,
         rotBoca, bocas, h('span.rot', 'Cor'), h('div.cores', COLORS.map((c, i) => h('button', { type: 'button', 'aria-label': 'Cor ' + (i + 1), 'aria-pressed': String(c === ajustes.color), style: { '--c': c }, onclick: () => { salvar({ color: c }); pintar(); d.querySelectorAll('.cores button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); } }))),
         n.cenas ? h('dl.numeros', [['cenas', n.cenas], ['falas', n.falas], ['troféus', n.trofeus]].map(([a, b]) => h('div', h('dd', String(b)), h('dt', a)))) : null,
         depois && h('button.btn.prim.grande', { type: 'submit' }, 'Continuar')));
