@@ -23,21 +23,21 @@ function juntar() {
   const s = sala.ativa && sala.estado, l = [], vs = new Map(), on = s ? s.players.filter((p) => p.on) : [];
   if (s) {
     s.pedidos?.forEach((k, i) => { if (sala.anfitriao) pergunta?.id !== qual(k) && l.push({ id: 'p' + k.key + k.sceneId, tipo: 'pedido', k, i, livre: !['gravar', 'papagaio'].includes(s.fase) }); else if (k.pid === sala.pid) l.push({ id: 'm' + k.key + k.sceneId, tipo: 'meu', k }); });
-    const turma = (id, nome, de) => { if (!on.every((p) => de(p) >= 1)) { l.push({ id, tipo: 'turma', nome, gente: on.map((p) => [p.id, p.name]) }); on.forEach((p) => vs.set(id + p.id, de(p))); } };
-    if (s.pack && !document.querySelector('.espera-tela') && !(document.querySelector('.lobby') && !document.querySelector('dialog[open]'))) turma('a' + s.pack.key, s.pack.title, (p) => p.prog);
-    for (const k of s.fila.slice(0, 3)) if (k.gb) turma('f' + k.key, k.title, (p) => p.tem?.includes(k.key) ? 1 : p.vindo?.[k.key] || 0);
+    const turma = (id, nome, de, larga) => { if (!on.every((p) => de(p) >= 1)) { l.push({ id, tipo: 'turma', nome, larga: sala.anfitriao && larga, gente: on.map((p) => [p.id, p.name]) }); on.forEach((p) => vs.set(id + p.id, de(p))); } };
+    if (s.pack && !document.querySelector('.espera-tela') && !(document.querySelector('.lobby') && !document.querySelector('dialog[open]'))) turma('a' + s.pack.key, s.pack.title, (p) => p.prog, s.fase === 'sala' && (() => sala.cancelarCena()));
+    for (const k of s.fila.slice(0, 3)) if (k.gb) turma('f' + k.key, k.title, (p) => p.tem?.includes(k.key) ? 1 : p.vindo?.[k.key] || 0, () => { sala.agir({ t: 'tirar-fila', key: k.key, sceneId: k.sceneId }); toast('Cancelei: ' + k.title); });
   }
   for (const a of downloads.lista) if (a.avulso) { l.push({ id: 'd' + a.id, tipo: 'baixa', a }); vs.set('d' + a.id, Math.min(.99, a.v)); }
   return { l, vs };
 }
 function pintar() {
-  marca = 0; perguntarPedido(); const { l, vs } = juntar(); for (const x of l) x.meu = x.tipo === 'baixa' ? x.a : x.tipo === 'turma' && downloads.lista.find((d) => d.key === x.id.slice(1)); const nova = JSON.stringify(l.map((x) => [x.id, x.i, x.livre, x.gente, !!x.meu])); caixa.hidden = !l.length;
+  marca = 0; perguntarPedido(); const { l, vs } = juntar(); for (const x of l) x.meu = x.tipo === 'baixa' ? x.a : x.tipo === 'turma' && downloads.lista.find((d) => d.key === x.id.slice(1)); const nova = JSON.stringify(l.map((x) => [x.id, x.i, x.livre, x.gente, !!x.meu, !!x.larga])); caixa.hidden = !l.length;
   if (nova !== sig) {
     sig = nova; barras = new Map(); const ped = l.filter((x) => x.tipo === 'pedido').length; if (ped) caixa.open = true;
     titulo.textContent = ped ? (ped === 1 ? '1 pedido de cena' : ped + ' pedidos de cena') : l.some((x) => x.tipo !== 'meu') ? 'Baixando' : 'Seu pedido';
-    put(corpo, l.map((x) => x.tipo === 'pedido' ? h('div.item-baixa.pedido', x.k.thumb && h('img', { src: x.k.thumb, alt: '' }), h('div', h('small', x.k.de + ' quer dublar'), h('b', x.k.title), x.k.papeis ? h('small', `${x.k.papeis} vozes, ${x.k.falas} falas`) : null), h('div.acoes', x.livre && btn('Dublar agora', { kind: 'mini prim', onclick: () => sala.agir({ t: 'resposta', key: x.k.key, sceneId: x.k.sceneId, sim: 'agora' }) }), btn('Pôr na fila', { kind: 'mini', onclick: () => sala.agir({ t: 'resposta', key: x.k.key, sceneId: x.k.sceneId, sim: 'fila' }) }), btn('Recusar', { kind: 'mini ghost', onclick: () => sala.agir({ t: 'resposta', i: x.i }) })))
+    put(corpo, l.map((x) => x.tipo === 'pedido' ? h('div.item-baixa.pedido', x.k.thumb && h('img', { src: x.k.thumb, alt: '' }), h('div', h('small', x.k.de + ' quer dublar'), h('b', x.k.title), x.k.papeis ? h('small', `${x.k.papeis} vozes, ${x.k.falas} falas`) : null), h('div.acoes', x.livre && btn('Dublar agora', { kind: 'mini prim', onclick: async () => { if (sala.estado.pack && !await perguntar('Trocar pra essa cena agora?', `${x.k.title} entra no lugar da cena de agora e começa a baixar pra todo mundo.`, 'Trocar agora')) return; if (sala.ativa) sala.agir({ t: 'resposta', key: x.k.key, sceneId: x.k.sceneId, sim: 'agora' }); } }), btn('Pôr na fila', { kind: 'mini', onclick: () => sala.agir({ t: 'resposta', key: x.k.key, sceneId: x.k.sceneId, sim: 'fila' }) }), btn('Recusar', { kind: 'mini ghost', onclick: () => sala.agir({ t: 'resposta', key: x.k.key, sceneId: x.k.sceneId, sim: false }) })))
       : x.tipo === 'meu' ? h('div.item-baixa', h('small', 'Esperando o dono da sala responder'), h('b', x.k.title))
-      : x.tipo === 'turma' ? h('div.item-baixa', h('b', x.nome), x.gente.map(([id, n]) => barra(x.id + id, n)), x.meu && trocarSv(x.meu))
+      : x.tipo === 'turma' ? h('div.item-baixa', h('b', x.nome), x.gente.map(([id, n]) => barra(x.id + id, n)), (x.meu || x.larga) && h('div.acoes', x.meu && trocarSv(x.meu), x.larga && btn('Cancelar', { kind: 'mini ghost', title: 'Para de baixar pra todo mundo', onclick: x.larga })))
       : h('div.item-baixa', h('b', x.a.nome), h('div.com-x', barra('d' + x.a.id, 'Você'), btn('', { ic: 'x', kind: 'mini ghost', title: 'Cancelar', onclick: x.a.cancelar })), trocarSv(x.a)))); trazer();
   }
   for (const [id, por] of barras) por(vs.get(id));

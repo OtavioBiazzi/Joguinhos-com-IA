@@ -166,7 +166,8 @@ export async function importarArquivo(file) {
 }
 // Downloads seguem em segundo plano, um por arquivo; quem pedir o mesmo só acompanha.
 const andando = new Map();
-export const downloads = Object.assign(new EventTarget(), { get lista() { return [...andando.values()]; } });
+export const downloads = new EventTarget();
+Object.defineProperty(downloads, 'lista', { get: () => [...andando.values()] }); // com Object.assign a lista congelava vazia
 const contarPraTela = () => downloads.dispatchEvent(new Event('mudou'));
 /** `avulso`: baixado da biblioteca, então dá pra cancelar e ganha o aviso de pronto. */
 export function baixarMod(mod, file, onProgress = () => {}, { avulso } = {}) {

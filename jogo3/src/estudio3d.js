@@ -77,13 +77,14 @@ export class Estudio {
     const N = 60, l = this.lampadas = new T.InstancedMesh(new T.SphereGeometry(.075, 16, 12), new T.MeshBasicMaterial({ color: '#fff', toneMapped: false }), N), o = new T.Object3D(); for (let i = 0; i < N; i++) { const [x, y] = this.contorno(i / N); o.position.set(x, y, .27); o.updateMatrix(); l.setMatrixAt(i, o.matrix); l.setColorAt(i, new T.Color('#ff4326')); } this.telao.add(l);
     for (const x of [-3.6, 3.6]) this.telao.add(peca(new T.CylinderGeometry(.13, .2, 3, 24), M.preto, x, -3.95, -.1)); s.add(this.telao);
     // luz
-    s.add(new T.HemisphereLight('#ffffff', '#2a1410', .35)); const luz = (c, i, x, y, z, ang, sombra) => { const q = new T.SpotLight(c, i, 40, ang, .55, 1.4); q.position.set(x, y, z); q.target.position.set(0, 1, 1); s.add(q, q.target); if (sombra) { q.castShadow = true; q.shadow.mapSize.set(1536, 1536); q.shadow.bias = -.0004; q.shadow.normalBias = .03; q.shadow.radius = 5; } return q; };
+    s.add(new T.HemisphereLight('#ffffff', '#2a1410', .35)); const luz = (c, i, x, y, z, ang, sombra) => { const q = new T.SpotLight(c, i, 40, ang, .55, 1.4); q.position.set(x, y, z); q.target.position.set(0, 1, 1); s.add(q, q.target); if (sombra) { q.castShadow = true; q.shadow.mapSize.set(1024, 1024); q.shadow.bias = -.0004; q.shadow.normalBias = .03; q.shadow.radius = 5; } return q; };
     luz('#fff1dc', 125, -5, 9, 11, .62, true); luz('#ff6a50', 80, 9, 6, -1.5, .7); luz('#dfe6ff', 80, -9, 6, -1.5, .7); this.foco = luz('#fff', 0, 0, 9, 8, .16); luz('#ffe9c0', 60, 0, 2, 7, .9).target.position.set(0, 6, -6);
     this.conf = new T.InstancedMesh(new T.PlaneGeometry(.13, .2), new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: .6 }), 170); this.conf.frustumCulled = false; for (let i = 0; i < 170; i++) this.conf.setColorAt(i, new T.Color(LISTRAS[i % 4])); this.conf.visible = false; s.add(this.conf);
     this.obs = new ResizeObserver(() => this.medir());
   }
   contorno(k) { const w = 9.3, h = 5.42, p = k * 2 * (w + h); return p < w ? [p - w / 2, h / 2] : p < w + h ? [w / 2, h / 2 - (p - w)] : p < 2 * w + h ? [w / 2 - (p - w - h), -h / 2] : [-w / 2, -h / 2 + (p - 2 * w - h)]; }
-  medir() { const e = this.canvas.parentElement; if (!e?.clientWidth) return; const w = e.clientWidth, h = e.clientHeight; this.r.setPixelRatio(this.niveis[this.q]); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  medir() { const e = this.canvas.parentElement; if (!e?.clientWidth) return; const w = e.clientWidth, h = e.clientHeight; this.r.setPixelRatio(Math.min(this.niveis[this.q], Math.sqrt(2.6e6 / (w * h)))); // em ultrawide, resolução cheia custa caro e quase não se nota
+    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   por(pai) { pai.prepend(this.canvas); this.obs.observe(pai); this.medir(); }
   jogadores(ps, soma = {}) {
     for (const [id, t] of this.tvs) if (!ps.some((p) => p.id === id)) { this.s.remove(t.raiz); this.tvs.delete(id); }
@@ -105,12 +106,12 @@ export class Estudio {
   letreiro(l1, l2) { const g = this.fim.getContext('2d'); g.fillStyle = '#0c0c0e'; g.fillRect(0, 0, 1024, 576); g.fillStyle = '#ff4326'; for (let i = 0; i < 64; i++) { const a = 14 + 96 * Math.abs(Math.sin(i * .37) * Math.sin(i * .113 + 1)); g.fillRect(i * 16 + 3, 500 - a / 2, 9, a); } g.textAlign = 'center'; g.textBaseline = 'middle'; const cabe = (s, y, max, cor) => { let f = max; g.fillStyle = cor; do { g.font = `900 ${f}px Anybody`; f -= 6; } while (g.measureText(s).width > 900 && f > 20); g.fillText(s, 512, y); }; cabe(l1, 150, 120, '#fff'); cabe(l2, 320, 210, '#ff4326'); this.tf.needsUpdate = true; }
   quadro(agora, passando) {
     const t = agora / 1000, bruto = t - (this.antes ?? t), dt = Math.min(.05, bruto); this.antes = t; if (!this.canvas.isConnected) return;
-    if (bruto > 0 && bruto < .5) this.tempos.push(bruto); if (this.tempos.length >= 45) { const m = this.tempos.sort((a, b) => a - b)[22]; this.tempos = []; if (m > .027 && this.q < 3) { this.q++; if (this.q > 1) this.r.shadowMap.autoUpdate = false; this.medir(); } }
+    if (bruto > 0 && bruto < .5) this.tempos.push(bruto); if (this.tempos.length >= (this.q || bruto > .08 ? 20 : 45)) { const m = this.tempos.sort((a, b) => a - b)[this.tempos.length >> 1]; this.tempos = []; if (m > .05 && this.q >= 3 && this.desistir) return this.desistir(); if (m > .027 && this.q < 3) { this.q = m > .06 ? 3 : this.q + 1; if (this.q > 1) this.r.shadowMap.autoUpdate = false; this.medir(); } }
     const fim = this.modoAtual === 'podio', f = this.modoAtual === 'foco' && this.tvs.get(this.alvoId), a = this.cam.aspect, abre = Math.max(.345, .4 / a), pos = new T.Vector3(), olha = new T.Vector3(), sw = calmo ? 0 : Math.sin(t * .35);
     if (f) { const k = f.escala, x = f.x, y = f.alto + 1.15 * k, longe = 4.6 * k * Math.max(1, .95 / a) + 1.2, d = a > 1 ? .95 * k : 0; pos.set(x + d + .9 + sw * .15, y + .55, 1.6 + longe); olha.set(x + d, y + (a > 1 ? .02 : -.5), 1.4); } else if (fim) { pos.set(sw * 1.6, 3.4, 12.2); olha.set(0, 3, -1); } else { pos.set(sw * .35, 3.2, 11.8); olha.set(0, 2.9, -1); }
     const k = calmo ? 1 : 1 - Math.exp(-dt * (f ? 4.2 : 2.6)); this.cam.position.lerp(pos, k); this.alvo.lerp(olha, k); this.cam.lookAt(this.alvo); const fov = 2 * Math.atan(f ? .32 : abre) * 180 / Math.PI; if (Math.abs(fov - this.cam.fov) > .05) { this.cam.fov = chega(this.cam.fov, fov, k); this.cam.updateProjectionMatrix(); }
     const alvo = fim ? [...this.tvs.values()].find((x) => !x.lugar) : f; this.foco.intensity = chega(this.foco.intensity, alvo ? 170 : 0, k); if (alvo) this.foco.target.position.set(alvo.raiz.position.x, alvo.alto + 1, 1.6);
-    if (passando) this.tv.needsUpdate = true; const mapa = fim ? this.tf : this.tv; if (this.vidro.map !== mapa) this.vidro.map = mapa;
+    if (passando && t - (this.subiu || 0) > .03) { this.subiu = t; this.tv.needsUpdate = true; } const mapa = fim ? this.tf : this.tv; if (this.vidro.map !== mapa) this.vidro.map = mapa;
     let voz = 0; for (const x of this.tvs.values()) voz = Math.max(voz, x.abre); if (passando) voz = Math.max(voz, .35); this.nivel = chega(this.nivel, voz, 1 - Math.exp(-dt * 9));
     const ob = this.ob ??= new T.Object3D(); for (let i = 0; i < NB; i++) { const u = i - (NB - 1) / 2, x = u * .52, forma = .3 + .7 * Math.abs(Math.sin(i * .57) * Math.sin(i * .21 + 1)), alto = .5 + forma * (2.6 + 3.4 * this.nivel + (calmo ? 0 : Math.sin(t * 2.3 + i * .8) * (.35 + this.nivel))); ob.position.set(x, alto / 2, -5.4 + x * x * .016); ob.scale.set(1, Math.max(.4, alto), 1); ob.updateMatrix(); this.barras.setMatrixAt(i, ob.matrix); } this.barras.instanceMatrix.needsUpdate = true;
     const passo = t * 7 | 0; if (passo !== this.passo) { this.passo = passo; const c = new T.Color(); for (let i = 0; i < 60; i++) this.lampadas.setColorAt(i, c.set((i + passo) % 4 && !calmo ? '#4a3028' : '#fff4e8')); this.lampadas.instanceColor.needsUpdate = true; }
@@ -119,5 +120,10 @@ export class Estudio {
     if (this.conf.visible) { const o = this.o ??= new T.Object3D(); let vivos = 0; this.confetes.forEach((c, i) => { if (c.p.y > .02) { vivos++; c.v.y -= 7.5 * dt; c.v.multiplyScalar(1 - 1.1 * dt); c.p.addScaledVector(c.v, dt); c.r += c.w * dt; } else c.p.y = .015; o.position.copy(c.p); o.rotation.set(c.p.y > .02 ? c.r : -Math.PI / 2, c.p.y > .02 ? c.r * .7 : 0, c.w); o.updateMatrix(); this.conf.setMatrixAt(i, o.matrix); }); if (vivos || !this.pousou) this.conf.instanceMatrix.needsUpdate = true; this.pousou = !vivos; }
     this.r.render(this.s, this.cam);
   }
-  fechar() { this.obs.disconnect(); this.s.traverse((o) => { if (o.isMesh && !Object.values(G).includes(o.geometry)) o.geometry.dispose(); }); this.r.dispose(); this.r.forceContextLoss(); this.canvas.remove(); }
+  fechar() {
+    // As peças e tintas são compartilhadas entre partidas: sem soltar todas, elas seguram este estúdio inteiro na memória.
+    this.obs.disconnect(); const soltar = new Set([...Object.values(G), ...Object.values(M), this.tv, this.tf, this.s.environment]);
+    this.s.traverse((o) => { if (o.geometry) soltar.add(o.geometry); for (const m of [o.material].flat()) if (m) { soltar.add(m); if (m.map) soltar.add(m.map); } if (o.isInstancedMesh || o.isLight) soltar.add(o); });
+    for (const x of soltar) x?.dispose?.(); this.tvs.clear(); this.s.clear(); this.r.dispose(); this.r.forceContextLoss(); this.canvas.remove();
+  }
 }

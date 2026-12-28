@@ -1,7 +1,8 @@
 // Editor de vídeo: linha do tempo com a imagem, a voz de cada pessoa, a voz original e o som de fundo separados.
 import { h, btn, put, toast, trazer, modal, perguntar, fmtTime, saveFile, fotos } from '../ui.js';
 import { ajustes, salvar } from '../ajustes.js';
-import { AJUSTE, EFEITOS, acordar, ctx, limparAjuste, picos } from '../audio.js';
+import { painelVoz, escolha } from './voz.js';
+import { acordar, ctx, picos } from '../audio.js';
 import { Montagem, FPS, FUNDO, ORIG, criarEdicao, acertar, duracao, inicios, achar, dividirParte, dividirClipe, tirarTrecho } from '../edicao.js';
 import { baixarMod, carregarCena } from '../mods.js';
 import { dubs, packs } from '../banco.js';
@@ -186,6 +187,8 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
   }
   const seg = (v) => v ? String(v.toFixed(1)).replace('.', ',') + ' s' : 'sem';
   const chave = (nome, k) => h('label.chave', h('input', { type: 'checkbox', checked: ed[k], onchange: (e) => mudar(() => { ed[k] = e.target.checked; }) }), h('span', nome));
+  let vozEm = 'fala';
+  function porVoz(v) { const x = achado(); if (!x) return; const p = cena.lines[x.i]?.char; mudar(() => { for (const c of ed.clipes) if (c.id === x.id || c.k === 'take' && c.faixa === x.faixa && (vozEm === 'geral' || vozEm === 'papel' && cena.lines[c.i]?.char === p)) Object.assign(c, { fx: v.fx, aj: v.aj && { ...v.aj } }); }); }
   function inspetor() {
     const x = achado();
     if (marca[0] != null && marca[1] != null && !x) return put(lado, h('h2', 'Trecho marcado'), h('p.nota', `De ${relogio(marca[0])} a ${relogio(marca[1])}.`), h('div.acoes', btn('Tirar esse trecho', { kind: 'prim', key: 'Del', onclick: tirarMarcado }), btn('Desmarcar', { key: 'Esc', onclick: () => { marca = [null, null]; pintarTrecho(); inspetor(); } })));
@@ -194,12 +197,11 @@ export function abrirEditor({ cena, projeto, d, aoFechar, enviar }) {
         h('div.acoes', btn('Dividir na agulha', { key: 'S', onclick: dividir }), n > 1 && btn('Apagar parte', { key: 'Del', onclick: apagar })), n > 1 && h('div.acoes', btn('Trazer pra antes', { kind: 'mini', disabled: !k, onclick: () => mover(x.id, k - 1) }), btn('Levar pra depois', { kind: 'mini', disabled: k === n - 1, onclick: () => mover(x.id, k + 2) })));
     }
     if (sel?.k === 'clipe' && x) {
-      const l = cena.lines[x.i], len = x.ate - x.de, voz = x.k === 'take', aj = (k, v) => { x.aj = limparAjuste({ ...x.aj, [k]: v }); };
+      const l = cena.lines[x.i], len = x.ate - x.de, voz = x.k === 'take';
       return put(lado, h('h2', x.k === 'fundo' ? nomeFaixa(FUNDO) : l.char), h('p.nota', voz ? nomeFaixa(x.faixa) : x.k === 'orig' ? 'Voz original' : '', l?.caption && h('q', l.caption)),
         h('div.acoes', btn(x.mudo ? 'Ligar som' : 'Deixar mudo', { key: 'M', onclick: calar }), btn('Dividir', { key: 'S', onclick: dividir }), btn('Apagar', { key: 'Del', onclick: apagar })),
         regulador('Volume', -30, 18, .5, x.vol || 0, dizDb, (v) => { x.vol = v; }), regulador('Entrada suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fi || 0, seg, (v) => { x.fi = v; }), regulador('Saída suave', 0, Math.min(5, Math.max(.1, len)), .1, x.fo || 0, seg, (v) => { x.fo = v; }),
-        voz && [h('label.ed-reg', h('span', 'Efeito'), h('select', { onchange: (e) => { mudar(() => { achado().fx = e.target.value; }); } }, EFEITOS.map(([v, n]) => h('option', { value: v, selected: v === (x.fx || '') }, n)))), AJUSTE.filter(([k]) => k !== 'ganho').map(([k, n, min, max, u]) => regulador(n, min, max, 1, x.aj?.[k] || 0, (v) => (v > 0 && u !== '%' ? '+' : '') + v + (u ? ' ' + u : ''), (v) => aj(k, v))),
-          h('div.acoes', btn('Usar em todas de ' + nomeFaixa(x.faixa), { kind: 'mini', onclick: () => { if (mudar(() => { for (const c of ed.clipes) if (c.faixa === x.faixa) Object.assign(c, { fx: x.fx, aj: x.aj && { ...x.aj }, vol: x.vol }); })) toast('Volume, efeito e ajustes copiados'); } }))]);
+        voz && painelVoz({ valor: { fx: x.fx, aj: x.aj }, volume: false, mudou: (v) => porVoz(v), alem: escolha('Vale pra', [['fala', 'Só este pedaço'], ['papel', 'Todas de ' + l.char], ['geral', 'Todas de ' + nomeFaixa(x.faixa)]].filter(([k]) => k !== 'papel' || new Set(ed.clipes.filter((c) => c.faixa === x.faixa).map((c) => cena.lines[c.i]?.char)).size > 1), vozEm, (k) => { vozEm = k; if (k !== 'fala') porVoz({ fx: x.fx, aj: x.aj }); }) }));
     }
     put(lado, h('h2', 'Vídeo todo'), regulador('Volume geral', -30, 12, .5, ed.vol || 0, dizDb, (v) => { ed.vol = v; }, { vivo: () => M.ganhos(), cheio: false }), regulador('Começar escuro', 0, 5, .1, ed.abre || 0, seg, (v) => { ed.abre = v; }), regulador('Terminar escuro', 0, 5, .1, ed.fecha || 0, seg, (v) => { ed.fecha = v; }),
       cena.lines.length > 0 && h('div.ed-chaves', chave('Legenda no vídeo', 'legenda'), takes.length > 0 && chave('Nome de quem dubla', 'nome')), h('p.nota', 'Clique num pedaço da linha do tempo pra mexer só nele. Segure Shift e arraste pra marcar um trecho e tirar.'),

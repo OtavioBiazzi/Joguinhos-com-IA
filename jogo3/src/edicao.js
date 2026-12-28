@@ -1,6 +1,6 @@
 // Motor do editor: a edição é um objeto simples (dá pra guardar e desfazer) e a Montagem toca e gera o vídeo.
 // Tudo é medido no tempo da cena original; as partes dizem quais trechos aparecem e em que ordem.
-import { ctx, acordar, atrasoSaida, bufferDoTake, efeito, EFEITOS, limparAjuste } from './audio.js';
+import { ctx, acordar, atrasoSaida, bufferDoTake, efeito, limparFx, limparAjuste } from './audio.js';
 import { ajustes } from './ajustes.js';
 import { Palco } from './palco.js';
 import { legendaDe } from './traduzir.js';
@@ -19,9 +19,13 @@ export function criarEdicao(cena, takes) {
 }
 /** Encaixa takes que ainda não estavam na edição (cena nova, ou alguém regravou depois). */
 export function acertar(ed, cena, takes) {
+  // Regravou uma fala que já estava na edição: o clipe inteiro acompanha a gravação nova; o que foi cortado só não passa do fim dela.
+  for (const t of takes) if (ed.tinha.includes(t.i)) {
+    const total = bufferDoTake(t).duration; for (const c of ed.clipes) if (c.k === 'take' && c.i === t.i && c.total && Math.abs(c.total - total) > .005) { if (!c.de && c.ate >= c.total - .02) c.ate = total; else { c.ate = Math.min(c.ate, total); c.de = Math.min(c.de, Math.max(0, c.ate - .02)); } c.total = total; }
+  }
   for (const t of takes) if (!ed.tinha.includes(t.i)) {
     const l = cena.lines[t.i]; if (!l) continue; ed.tinha.push(t.i); const b = bufferDoTake(t);
-    for (const x of l.times) ed.clipes.push({ id: novo(ed), k: 'take', i: t.i, faixa: 'p:' + t.pid, t: x + t.offset, de: 0, ate: b.duration, fx: t.fx || '', aj: t.aj ? { ...t.aj, ganho: 0 } : null, vol: t.aj?.ganho || 0 });
+    for (const x of l.times) ed.clipes.push({ id: novo(ed), k: 'take', i: t.i, faixa: 'p:' + t.pid, t: x + t.offset, de: 0, ate: b.duration, total: b.duration, fx: t.fx || '', aj: t.aj ? { ...t.aj, ganho: 0 } : null, vol: t.aj?.ganho || 0 });
     for (const c of ed.clipes) if (c.k === 'orig' && c.i === t.i) c.mudo = true;
   }
   return ed;
@@ -34,7 +38,7 @@ export function limparEdicao(x, cena, takes) {
   for (const c of x.clipes.slice(0, 2000)) {
     const t = tk.get(c?.i), l = cena.lines[c?.i], dono = { fundo: cena.backing && FUNDO, orig: l && ORIG, take: t && 'p:' + t.pid }[c?.k]; if (!dono) continue;
     const max = c.k === 'fundo' ? cena.backing.duration : c.k === 'orig' ? l.buffer.duration : bufferDoTake(t).duration, de = n(c.de, 0, max), ate = n(c.ate, 0, max, max); if (ate - de < .01) continue;
-    ed.clipes.push({ id: novo(ed), k: c.k, ...(c.k === 'fundo' ? {} : { i: c.i }), faixa: dono, t: n(c.t, -max, fim), de, ate, vol: n(c.vol, -30, 18), fi: n(c.fi, 0, 5), fo: n(c.fo, 0, 5), mudo: !!c.mudo, ...(c.k === 'take' ? { fx: EFEITOS.some(([k]) => k === c.fx) ? c.fx : '', aj: limparAjuste(c.aj) } : {}) });
+    ed.clipes.push({ id: novo(ed), k: c.k, ...(c.k === 'fundo' ? {} : { i: c.i }), faixa: dono, t: n(c.t, -max, fim), de, ate, vol: n(c.vol, -30, 18), fi: n(c.fi, 0, 5), fo: n(c.fo, 0, 5), mudo: !!c.mudo, ...(c.k === 'take' ? { total: max, fx: limparFx(c.fx), aj: limparAjuste(c.aj) } : {}) });
   }
   for (const k of new Set(ed.clipes.map((c) => c.faixa))) { const f = x.faixas?.[k]; if (f) ed.faixas[k] = { vol: n(f.vol, -30, 12), mudo: !!f.mudo, solo: !!f.solo }; }
   return ed;

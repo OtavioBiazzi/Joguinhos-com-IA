@@ -9,6 +9,7 @@ import { ir } from '../rotas.js';
 import { comNome, criarSala } from './inicio.js';
 
 const est = { aba: 'gb', cat: CATEGORIAS[0], busca: '', idioma: '', ordem: ORDENS[0][0], pessoas: null };
+const SEM_SALA = 'O pedido não foi: a conexão com a sala caiu. Espere voltar e peça de novo.';
 // Quantas pessoas a cena pede. Com 4 ou mais na sala, liga sozinho em "4 ou mais", até alguém mexer.
 const PESSOAS = [['', 'Qualquer nº de pessoas'], ['1', '1 pessoa'], ['2', '2 pessoas'], ['3', '3 pessoas'], ['4', '4 pessoas'], ['5', '5 pessoas'], ['2+', '2 ou mais'], ['3+', '3 ou mais'], ['4+', '4 ou mais'], ['5+', '5 ou mais'], ['6+', '6 ou mais'], ['8+', '8 ou mais']];
 const filtroPessoas = () => est.pessoas ?? (sala.ativa && sala.estado.players.filter((p) => p.on).length >= 4 ? '4+' : ''), serve = (f, v) => f.endsWith('+') ? v >= +f.slice(0, -1) : v === +f;
@@ -36,7 +37,7 @@ function cenas(meta, ao) {
   const usar = (fn) => async () => { if (meta.previa && meta.size > GRANDE && !await avisoGrande(meta.size)) return; ao(); await fn(); };
   const contar = () => put(elenco, escolhida.elenco?.length ? escolhida.elenco.map(([n, q]) => h('span', h('b', n), ' ', plural(q, 'fala', 'falas'))) : null); contar();
   const lista = h('div.cenas', meta.scenes.map((c, i) => h('label', h('input', { type: 'radio', name: 'cena', checked: !i, onchange: () => { escolhida = c; contar(); } }), c.thumb || meta.scenes.length === 1 && meta.thumb ? h('img', { src: c.thumb || meta.thumb, alt: '', loading: 'lazy' }) : h('span.sem-capa', c.tipo === 'falas' ? 'só voz' : 'vídeo'), h('span', h('b', c.title), h('small', vozes(c))))));
-  const trocar = jaVale && !!s?.pack && !sala.anfitriao, pedir = usar(() => { sala.agir({ t: 'pedir', pack: sala.itemDe(meta, escolhida), troca: trocar }); toast(trocar ? 'Pedido de troca enviado pro dono da sala' : direto ? 'Entrou na fila' : 'Pedido enviado pro dono da sala'); });
+  const trocar = jaVale && !!s?.pack && !sala.anfitriao, pedir = usar(() => { if (!sala.agir({ t: 'pedir', pack: sala.itemDe(meta, escolhida), troca: trocar })) return toast(SEM_SALA, 'erro'); toast(trocar ? 'Pedido de troca enviado pro dono da sala' : direto ? 'Entrou na fila' : 'Pedido enviado pro dono da sala'); });
   return h('div', lista, elenco, h('div.acoes', sala.ativa
     ? [sala.anfitriao && livre && btn('Dublar essa agora', { ic: 'play', kind: 'prim', onclick: usar(() => { sala.escolherCena(meta, escolhida); fecharCatalogo(); }) }),
       sala.anfitriao || meta.gb ? btn(trocar ? 'Pedir pra trocar' : direto ? 'Pôr na fila' : 'Pedir essa cena', { ic: 'plus', kind: sala.anfitriao && livre ? '' : 'prim', onclick: pedir }) : h('p.nota', 'Só dá pra pedir cena do GameBanana.')]
@@ -99,19 +100,22 @@ export function biblioteca() {
     } catch { if (minha === vez) put(pe, h('p', 'O GameBanana não respondeu.'), btn('Tentar de novo', { ic: 'rotate-ccw', onclick: mais })); }
     finally { ossos.forEach((o) => o.remove()); }
   }
-  // Na sala, um clique já resolve: a cena vira a próxima e começa a baixar pra todo mundo.
+  // Na sala, o clique pergunta antes: confirmou, a cena vira a próxima e começa a baixar pra todo mundo.
   async function pegar(m, el) {
     if (el.classList.contains('pegando')) return; el.classList.add('pegando');
     try {
       const fs = await arquivos(m.id); if (fs.length !== 1) return await abrirMod(m);
       const meta = (await packs.get('gb:' + fs[0].id)) || await espiar(m, fs[0]).catch(() => null); if (!meta || meta.scenes.length !== 1) return await abrirMod(m);
-      if (meta.previa && meta.size > GRANDE && !await avisoGrande(meta.size)) return; if (!sala.ativa) return;
       const s = sala.estado, A = sala.anfitriao, c = meta.scenes[0];
       const gravando = ['gravar', 'papagaio'].includes(s.fase);
-      if (A && (jaVale || (!s.pack && !gravando))) { if (gravando && !await perguntar('Trocar de cena agora?', 'O que a galera já gravou nesta cena se perde.', 'Trocar agora')) return; if (!sala.ativa) return; sala.escolherCena(meta, c); return fecharCatalogo(); }
-      const item = sala.itemDe(meta, c); const troca = !A && jaVale && !!s.pack; if (!troca && s.fila.some((k) => k.key === item.key && k.sceneId === item.sceneId)) return toast('Essa já está na fila');
-      if (!troca && s.fila.length >= 12) return toast('A fila está cheia'); sala.agir({ t: 'pedir', pack: item, frente: true, troca }); if (troca) { toast('Pedido de troca enviado pro dono da sala'); return fecharCatalogo(); }
-      A ? toast('Próxima: ' + c.title, '', ['Desfazer', () => { const i = sala.estado?.fila.findIndex((k) => k.key === item.key && k.sceneId === item.sceneId); if (i >= 0) sala.agir({ t: 'tirar-fila', i }); }]) : toast(s.regras.filaLivre ? 'Entrou na fila' : 'Pedido enviado pro dono da sala');
+      const agora = A && (jaVale || (!s.pack && !gravando)), quanto = [c.papeis && plural(c.papeis, 'voz', 'vozes'), c.falas && plural(c.falas, 'fala', 'falas'), meta.size && fmtSize(meta.size)].filter(Boolean).join(', ');
+      const conf = (titulo, sim, mais = '') => perguntar(titulo, `${c.title}${quanto ? ': ' + quanto : ''}. ${meta.previa && meta.size > GRANDE ? 'É das grandes, vai demorar pra baixar. ' : ''}${mais}`, sim);
+      if (agora) { if (!await conf(s.pack ? 'Trocar pra essa cena?' : 'Dublar essa cena?', s.pack ? 'Trocar agora' : 'Dublar essa', gravando ? 'O que a galera já gravou na cena de agora se perde.' : 'Começa a baixar pra todo mundo da sala.')) return; if (!sala.ativa) return; sala.escolherCena(meta, c); return fecharCatalogo(); }
+      const item = sala.itemDe(meta, c); const troca = !A && jaVale && !!s.pack; const jaTa = s.fila.findIndex((k) => k.key === item.key && k.sceneId === item.sceneId); if (!troca && (jaTa === 0 || (jaTa > 0 && !A))) return toast('Essa já está na fila');
+      if (!troca && jaTa < 0 && s.fila.length >= 12) return toast('A fila está cheia');
+      if (!await conf(A ? 'Pôr como próxima?' : troca ? 'Pedir pra trocar a cena?' : s.regras.filaLivre ? 'Pôr na fila?' : 'Pedir essa cena?', A ? 'Pôr como próxima' : troca || !s.regras.filaLivre ? 'Pedir' : 'Pôr na fila', A || s.regras.filaLivre && !troca ? 'Já vai baixando pra todo mundo da sala.' : 'O dono da sala decide.')) return; if (!sala.ativa) return;
+      if (!sala.agir({ t: 'pedir', pack: item, frente: true, troca })) return toast(SEM_SALA, 'erro'); if (troca) { toast('Pedido de troca enviado pro dono da sala'); return fecharCatalogo(); }
+      A ? toast('Próxima: ' + c.title, '', ['Desfazer', () => { if (sala.ativa) sala.agir({ t: 'tirar-fila', key: item.key, sceneId: item.sceneId }); }]) : toast(s.regras.filaLivre ? 'Entrou na fila' : 'Pedido enviado pro dono da sala');
     } catch { toast('O GameBanana não respondeu. Tente de novo.', 'erro'); } finally { el.classList.remove('pegando'); }
   }
   function carta(m, tem, v) {
@@ -151,7 +155,7 @@ export function biblioteca() {
         const ja = tenho.find((p) => p.key === 'gb:' + f.id), txt = h('small', fmtSize(f.size) + (f.seguro ? '' : ', o GameBanana marcou este arquivo como suspeito')); let meta = ja;
         const pede = sala.ativa && !sala.anfitriao, b = btn(pede ? 'Pedir essa' : ja ? 'Abrir' : 'Baixar', { ic: ja ? 'play' : 'download', kind: 'prim', onclick: async () => {
           if (meta) return pronto(meta); if (f.size > GRANDE && !await avisoGrande(f.size)) return; b.disabled = true;
-          try { acordar(); const x = await baixarMod(m, f, (v) => { txt.textContent = v >= 1 ? 'Abrindo a cena…' : `Baixando ${Math.round(v * 100)}% de ${fmtSize(f.size)}. Pode fechar, continua sozinho.`; }, { avulso: true }); if (pede && sala.ativa && x.scenes.length === 1) { sala.agir({ t: 'pedir', pack: sala.itemDe(x, x.scenes[0]) }); toast('Pedido enviado pro dono da sala'); d.close(); } else if (d.isConnected) pronto(x); }
+          try { acordar(); const x = await baixarMod(m, f, (v) => { txt.textContent = v >= 1 ? 'Abrindo a cena…' : `Baixando ${Math.round(v * 100)}% de ${fmtSize(f.size)}. Pode fechar, continua sozinho.`; }, { avulso: true }); if (pede && sala.ativa && x.scenes.length === 1) { toast(...sala.agir({ t: 'pedir', pack: sala.itemDe(x, x.scenes[0]) }) ? ['Pedido enviado pro dono da sala'] : [SEM_SALA, 'erro']); d.close(); } else if (d.isConnected) pronto(x); }
           catch (e) { b.disabled = false; txt.textContent = fmtSize(f.size); if (e.name !== 'AbortError') toast(e.message + '. Dá pra baixar na página do mod e arrastar o arquivo aqui.', 'erro'); }
         } });
         b.disabled = !f.seguro && !ja; const l = h('div.arquivo', h('div', h('b', f.desc || f.name), txt), b);

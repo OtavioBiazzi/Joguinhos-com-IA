@@ -17,7 +17,7 @@ const tentar = (fn, b) => async () => {
   try { await acordar(); await fn(); } catch (e) { toast(e.message || 'Não deu certo', 'erro'); } finally { if (b) b.disabled = false; }
 };
 export const criarSala = (b) => comNome(tentar(async () => { await sala.criar(); ir('sala'); }, b));
-export const entrarSala = (cod, b) => comNome(tentar(async () => { if (cod.trim().length !== 5) throw new Error('O código tem 5 letras'); await sala.entrar(cod); ir('sala'); }, b));
+export const entrarSala = (cod, b, vezes) => comNome(tentar(async () => { if (cod.trim().length !== 5) throw new Error('O código tem 5 letras'); await sala.entrar(cod, vezes); ir('sala'); }, b));
 
 // Quem já jogou com você aparece na tela inicial, em cima da onda.
 const EXTRAS = [{ color: '#f2efe9', face: 3 }, { color: '#d8a47f', face: 2 }, { color: '#a9a9b2', face: 6 }, { color: '#ffb199', face: 1 }];

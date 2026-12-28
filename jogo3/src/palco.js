@@ -1,8 +1,9 @@
 // O palco desenha a cena (mp4/webm nativo, ogv pelo ogv.js, ou imagens) num canvas e segue o relógio do áudio.
+import { laco, leve, semPlaca } from './leve.js';
 const W = 1280, H = 720, VENDOR = new URL('../vendor/', import.meta.url).href;
 // O ogv.js rejeita leituras canceladas a cada salto no vídeo; é esperado e não afeta nada.
 addEventListener('unhandledrejection', (e) => { if (e.reason?.message === 'Aborted') e.preventDefault(); });
-let ogvLib;
+let ogvLib, vezOgv = Promise.resolve();
 const carregarOgv = () => ogvLib ||= new Promise((ok, no) => {
   const s = document.createElement('script');
   s.src = VENDOR + 'ogv/ogv.js'; s.onload = () => { window.OGVLoader.base = VENDOR + 'ogv'; ok(); }; s.onerror = () => no(new Error('ogv.js não carregou'));
@@ -17,11 +18,12 @@ const evento = (el, nome, ms) => new Promise((ok, no) => {
 
 export class Palco {
   constructor(classe = 'palco', escala = 1) {
+    if (classe && leve()) escala = Math.min(escala, .75);
     this.canvas = Object.assign(document.createElement('canvas'), { width: W * escala, height: H * escala, className: classe });
     this.g = this.canvas.getContext('2d'); this.g.scale(escala, escala); this.tamanho = 1; this.imgs = new Map(); this.relogio = null; this.legenda = null; this.t = 0;
     this.pulo = 0;
-    const loop = () => { if (this.morto) return; this.quadro(); this.raf = requestAnimationFrame(loop); };
-    loop();
+    // Tocando, redesenha no ritmo do vídeo. Parado, só enquanto a imagem ainda pode mudar e, de resto, de vez em quando.
+    this.vivoAte = 0; let ult = 0; this.solta = laco(() => !classe ? 60 : leve() ? 24 : this.ogv ? 30 : 60, (t) => { if (!this.relogio && classe && t > this.vivoAte && t - ult < 400) return; ult = t; this.quadro(); });
   }
   async abrir(cena) {
     this.cena = cena;
@@ -29,16 +31,23 @@ export class Palco {
       try {
         let el;
         if (v.ext === 'ogv') {
-          await carregarOgv();
-          el = new window.OGVPlayer({ webGL: false, worker: true });
+          // Dois ogv abrindo ao mesmo tempo se atrapalham: cada um espera o anterior abrir ou desistir.
+          await carregarOgv(); const antes = vezOgv; vezOgv = new Promise((r) => { this.abriuOgv = r; }); setTimeout(this.abriuOgv, 6000); await antes; if (this.morto) { this.abriuOgv(); return; }
+          el = new window.OGVPlayer({ webGL: !semPlaca(), worker: true });
           this.ogv = true;
         } else { el = document.createElement('video'); el.playsInline = true; el.preload = 'auto'; this.ogv = false; }
         el.classList.add('video-fonte'); el.muted = true;
         document.body.append(el);
         this.video = el;
-        const pronto = evento(el, this.ogv ? 'loadedmetadata' : 'loadeddata', 20000);
+        const pronto = evento(el, this.ogv ? 'loadedmetadata' : 'loadeddata', this.ogv ? 6000 : 20000);
         el.src = v.url; if (this.ogv) el.load();
-        await pronto;
+        try { await pronto; }
+        catch (e) {
+          // O ogv às vezes trava ao abrir logo depois de fechar outro: joga fora e tenta de novo, uma vez só.
+          if (this.morto || !this.ogv) throw e; el.remove(); el = this.video = new window.OGVPlayer({ webGL: !semPlaca(), worker: true }); el.classList.add('video-fonte'); el.muted = true; document.body.append(el);
+          const outra = evento(el, 'loadedmetadata', 20000); el.src = v.url; el.load(); await outra;
+        }
+        this.abriuOgv?.(); if (this.morto) { try { el.stop?.(); } catch { /* já fechado */ } el.remove(); return; }
         this.dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
         cena.fim = Math.max(cena.fim, this.dur);
         break;
@@ -50,7 +59,8 @@ export class Palco {
     }));
   }
   preparar(t) { this.vez = (this.vez || 0) + 1; return this.por(t); }
-  async por(t) {
+  async por(t) { this.vivoAte = Infinity; try { await this.irPara(t); } finally { this.vivoAte = performance.now() + 500; } }
+  async irPara(t) {
     this.t = t; this.relogio = null;
     const v = this.video; if (!v) return;
     v.pause();
@@ -78,7 +88,7 @@ export class Palco {
     this.relogio = relogio; const t = relogio(); clearTimeout(this.espera);
     if (t < 0) this.espera = setTimeout(() => { if (this.relogio === relogio) this.rodar(); }, -t * 1000 + 100); else this.rodar();
   }
-  rodar() { this.pulo = performance.now(); if (this.video) { this.video.playbackRate = 1; Promise.resolve(this.video.play()).catch(() => {}); } }
+  rodar() { this.folga = 2500; this.pulo = performance.now(); if (this.video) { this.video.playbackRate = 1; Promise.resolve(this.video.play()).catch(() => {}); } }
   parar() { if (this.relogio) this.t = this.relogio(); this.relogio = null; this.video?.pause(); }
   fonte() { return this.ogv ? this.video?.querySelector('canvas') : this.video; }
   quadro() {
@@ -87,7 +97,9 @@ export class Palco {
       this.t = this.relogio();
       if (v && this.t > 0 && this.t < (this.dur || Infinity) - .1) {
         const atraso = this.t - v.currentTime, agora = performance.now();
-        if (Math.abs(atraso) > (this.ogv ? 1.2 : .35) && agora - this.pulo > 2500) { this.pulo = agora; v.currentTime = this.t + .1; }
+        if (Math.abs(atraso) > (this.ogv ? 1.2 : .35) && agora - this.pulo > this.folga) {
+          // PC que não dá conta: pular toda hora trava mais ainda, então cada pulo espera mais que o anterior.
+          this.folga = Math.min(12000, agora - this.pulo < this.folga * 1.5 ? this.folga * 1.6 : 2500); this.pulo = agora; v.currentTime = this.t + .1; }
         else { const r = Math.abs(atraso) < .04 ? 1 : Math.max(.8, Math.min(1.35, 1 + atraso)); if (Math.abs(v.playbackRate - r) > .02) v.playbackRate = r; }
       }
     }
@@ -132,5 +144,7 @@ export class Palco {
     elenco.forEach((q, i) => { const x = 70 + (i % col) * 580, y = 236 + Math.floor(i / col) * 112; if (q.im?.naturalWidth) g.drawImage(q.im, x, y, 92, 92); g.fillStyle = '#fff'; g.font = '800 32px Anybody, sans-serif'; g.fillText(q.nome, x + 114, y + 42, 420); g.fillStyle = '#c9c9d0'; g.font = '500 22px Anybody, sans-serif'; g.fillText(q.papel, x + 114, y + 76, 420); });
     g.restore();
   }
-  fechar() { this.morto = true; cancelAnimationFrame(this.raf); try { this.video?.pause(); if (this.ogv) this.video?.stop?.(); } catch { /* já fechado */ } this.video?.remove(); this.video = null; }
+  fechar() { this.morto = true; this.solta(); if (this.ogv) { const c = this.video?.querySelector('canvas'), solta = () => c?.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext(); setTimeout(solta, 1500); } const v = this.video, ogv = this.ogv; this.video = null; if (!v) return; try { v.pause(); } catch { /* já fechado */ } v.remove();
+    // Parar o ogv no meio de uma leitura quebra o decodificador e segura o próximo vídeo: espera ele sossegar.
+    if (ogv) setTimeout(() => { try { v.stop?.(); } catch { /* já fechado */ } }, 400); }
 }
