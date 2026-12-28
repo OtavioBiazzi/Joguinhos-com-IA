@@ -1,4 +1,5 @@
 // Estado da sala. O anfitrião é quem manda; os convidados pedem e recebem o estado pronto.
+import { encaixar } from './papeis.js';
 import { PEER } from './config.js';
 import { VERSAO, ajustes, salvar, REGRAS } from './ajustes.js';
 import { fotos, fotoValida } from './ui.js';
@@ -338,14 +339,16 @@ class Sala extends EventTarget {
     s.cast = Object.fromEntries(this.cena.chars.map((c) => [c.name, antes[c.name] || []]));
     this.sync(); // começa vazio: cada um escolhe o seu
   }
-  /** Só quando o dono clica. Distribuir completa os papéis vazios sem mexer no que já escolheram; aleatório sorteia tudo de novo. */
+  /** Só quando o dono clica. Distribuir completa os papéis vazios e encaixa quem chegou depois, mexendo o mínimo no que já escolheram; aleatório sorteia tudo de novo.
+   *  Devolve os nomes de quem ficou sem papel. */
   distribuir(aleatorio) {
-    const s = this.estado, on = s.players.filter((p) => p.on); if (s.fase !== 'papeis' || !this.cena || !on.length) return;
+    const s = this.estado, on = s.players.filter((p) => p.on); if (s.fase !== 'papeis' || !this.cena || !on.length) return [];
     const chars = [...this.cena.chars], ps = on.map((p) => ({ id: p.id, n: 0 }));
     if (aleatorio) { for (const l of [chars, ps]) for (let i = l.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [l[i], l[j]] = [l[j], l[i]]; } for (const c of chars) s.cast[c.name] = []; }
     else { chars.sort((a, b) => b.falas - a.falas); for (const c of chars) { const p = ps.find((x) => x.id === s.cast[c.name][0]); if (p) p.n += c.falas; else s.cast[c.name] = []; } }
     for (const c of chars) if (!s.cast[c.name].length) { const p = ps.reduce((a, b) => b.n < a.n ? b : a); s.cast[c.name] = [p.id]; p.n += c.falas; }
-    this.sync();
+    encaixar(s.cast, chars, on.map((p) => p.id)); this.sync();
+    return on.filter((p) => !this.linhasDe(p.id).length).map((p) => p.name);
   }
   irGravar() {
     const s = this.estado; s.fase = 'gravar'; s.refeito = null; s.cobre = {}; s.fim = null; s.rodada++; this.takes.clear();

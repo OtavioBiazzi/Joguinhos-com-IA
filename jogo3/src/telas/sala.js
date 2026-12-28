@@ -82,7 +82,7 @@ export function telaPapeis() {
     const quem = Object.fromEntries(s.players.map((p) => [p.id, p])), falas = (id) => sala.linhasDe(id).length, A = sala.anfitriao, sem = s.players.filter((p) => p.on && !falas(p.id));
     put(tela,
       h('div.titulo', h('h1', 'Quem faz quem?'), h('p', s.modo !== 'normal' && h('b', nomeModo(s.modo) + '. '), 'Clique nos papéis que você quer. Cada um é de uma pessoa só, e papel vazio fica com a voz original.'),
-        A && h('div.acoes', btn('Distribuir', { title: 'Completa os papéis vazios, dividindo as falas por igual', onclick: () => sala.distribuir() }), btn('Aleatório', { title: 'Sorteia todos os papéis de novo', onclick: () => sala.distribuir(true) }))),
+        A && h('div.acoes', btn('Distribuir', { title: 'Completa os papéis vazios e dá um papel pra quem chegou depois', onclick: () => { const sem = sala.distribuir(); if (sem.length) toast(`Não tem papel pra todo mundo. ${sem.join(', ')} só assiste.`); } }), btn('Aleatório', { title: 'Sorteia todos os papéis de novo', onclick: () => sala.distribuir(true) }))),
       h('div.elenco', sala.cena.chars.map((c) => { const l = s.cast[c.name] || [], meu = l.includes(sala.pid), ocupado = !meu && quem[l[0]]?.on;
         return h('button.papel', { disabled: ocupado, title: ocupado ? `${quem[l[0]].name} já pegou` : '', 'aria-pressed': String(meu), style: { '--c': meu ? quem[sala.pid]?.color : '' }, onclick: () => sala.agir({ t: 'papel', char: c.name }) },
           h('div.foto', c.image ? h('img', { src: c.image, alt: '' }) : h('span.osd', 'SEM FOTO')), h('div.etiqueta', h('strong', c.name), h('small', plural(c.falas, 'fala', 'falas'))),
