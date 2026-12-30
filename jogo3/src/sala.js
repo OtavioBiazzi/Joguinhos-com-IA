@@ -283,6 +283,8 @@ class Sala extends EventTarget {
       if (!(m.pcm?.byteLength < 6e6)) return; this.mexeu.set(pid, Date.now());
       const t = { pid, i: m.i | 0, pcm: m.pcm, rate: Math.min(48000, Math.max(8000, m.rate | 0)), offset: Number(m.offset) || 0, fx: limparFx(m.fx), aj: limparAjuste(m.aj), cru: m.cru === true }; if (m.de && m.de !== pid && s.players.some((x) => x.id === m.de)) t.de = m.de;
       this.takes.set(pid + ':' + t.i, t); if (pid !== this.pid) this.transmitir({ t: 'take', ...t }, pid); else this.transmitir({ t: 'take', ...t }); return;
+    } else if (m.t === 'voz' && COM_TAKES.includes(s.fase)) { // trocou só o efeito: a gravação já está aqui, não precisa vir de novo
+      const t = this.takes.get(pid + ':' + (m.i | 0)); if (!t) return; const n = { ...t, fx: limparFx(m.fx), aj: limparAjuste(m.aj) }; this.takes.set(pid + ':' + t.i, n); this.transmitir({ t: 'voz', pid, i: t.i, fx: n.fx, aj: n.aj }, pid); return;
     } else if (m.t === 'pronto' && s.fase === 'gravar') { p.pronto = m.v !== false; this.sync(); this.conferirFim(pid); return; }
     else if (m.t === 'ver-final') { if (s.fase === 'gravar' && s.fim && (pid === s.fim || pid === this.pid)) this.irAssistir(); return; }
     else if (m.t === 'quero-mod') { this.mandarMod(c, m.key); return; }
@@ -418,6 +420,7 @@ class Sala extends EventTarget {
       if (nova) this.takes.clear();
       this.estado = m.estado; this.mudou();
     } else if (m.t === 'take') this.takes.set(m.pid + ':' + m.i, m);
+    else if (m.t === 'voz') { const k = m.pid + ':' + m.i, t = this.takes.get(k); if (t) this.takes.set(k, { ...t, fx: m.fx, aj: m.aj }); }
     else if (m.t === 'foto') { if (fotoValida(m.foto)) fotos.set(m.pid, m.foto); else fotos.delete(m.pid); this.avisar('mudou'); }
     else if (m.t === 'capa') { if (fotoValida(m.capa)) capas.set(m.pid, m.capa); else capas.delete(m.pid); this.avisar('mudou'); }
     else if (m.t === 'play') this.avisar('play', m);

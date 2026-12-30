@@ -70,7 +70,7 @@ export function telaAssistir() {
     if (!tocou) put(baixa, h('h2', cena.title), A ? h('button.btn.prim.grande', { onclick: () => sala.play(versao) }, icon('play'), 'Dar o play pra todos') : h('p.nota', 'Tudo pronto. O dono da sala dá o play.'), caiu());
     else {
       const novo = f && !velho && f.opc === opcoes(), edita = !prep && btn('Editar vídeo', { kind: 'grande', onclick: () => editar() }), dela = !prep && recebidas[versao] && btn('Abrir edição de ' + recebidas[versao].quem, { onclick: async () => { if (!projetos[versao]?.ed || await perguntar('Abrir a edição de ' + recebidas[versao].quem + '?', 'Ela entra no lugar da sua edição deste vídeo.', 'Abrir')) editar(true); } }); if (prep) { prep.texto = h('span', 'Preparando 0%'); }
-      put(baixa, h('h2', cena.title), velho && h('p.nota', `${s.refeito.quem} regravou. O vídeo sai com a voz nova.`),
+      put(baixa, h('h2', cena.title), velho && h('p.nota', `${s.refeito.quem} mudou a voz. ${A ? 'Dê o play de novo pra ouvir com a mudança, ou baixe o vídeo.' : 'Pra ouvir com a mudança, o dono da sala dá o play de novo, ou você baixa o vídeo.'}`),
         h('button.btn.prim.grande', { disabled: !!prep, onclick: () => novo ? baixarVideo(f.blob, f.nome) : preparar() }, prep ? prep.texto : [icon('download'), 'Baixar vídeo']), edita, dela,
         prep ? h('p.nota', `Leva ${fmtTime(cena.fim)}, o tempo da cena. `, avisoAba(), btn('Cancelar', { kind: 'mini ghost', onclick: () => parar() })) : [opcao('nomeNoVideo', 'Com o nome de quem dubla'), opcao('legendaNoVideo', 'Com legenda'), pt(), caiu()], n > 1 && abas);
     }
@@ -104,8 +104,10 @@ export function telaAssistir() {
   const opcoes = () => [ajustes.nomeNoVideo, ajustes.legendaNoVideo, ajustes.tamanhoLegenda, ajustes.legendaNoVideo && ajustes.traduzirFinal].join();
   // Guardadas junto do vídeo: em Minhas dublagens o player mostra quem fala em cada pedaço.
   const falasDe = (v, ini = 0) => cena.lines.flatMap((l) => { const p = quem(sala.quemFala(l, v)); return p && sala.take(l, v) ? l.times.map((t) => ({ de: t + ini, ate: t + ini + l.dur, quem: p.name, texto: lg(l) || '' })) : []; }).sort((a, b) => a.de - b.de);
+  // Vídeo feito antes de alguém regravar ou trocar o efeito não serve mais: sai da tela, senão parece que a mudança não funcionou.
+  const passou = (v) => prontos[v] && prontos[v].refeito !== (sala.estado?.refeito?.n || 0);
   function mostrarPlayer() {
-    const f = prontos[versao]; video?.fechar(); video = null; let novo = palanque;
+    const f = !passou(versao) && prontos[versao]; video?.fechar(); video = null; let novo = palanque;
     if (f) { novo = video = player(f.blob, { simples: true }); if (f.thumb) video.video.poster = f.thumb; video.querySelector('.moldura').append(legenda); if (!f.comLegenda) video.querySelector('.teclas').append(naTela('verLegenda', 'Legenda')); } else aoVivo.append(legenda);
     if (cine.firstChild !== novo) cine.firstChild.replaceWith(novo);
   }
@@ -174,7 +176,7 @@ export function telaAssistir() {
     else if (parado != null) { const l = linhaEm(parado); escrever(ajustes.verLegenda && l ? lg(l) : ''); }
     else { const f = video && prontos[versao], l = f && ajustes.verLegenda && !f.comLegenda && !video.video.paused ? linhaEm(video.video.currentTime - f.ini) : null; escrever(l ? lg(l) : ''); }
   }
-  const play = ({ detail }) => tocar(detail.versao), mudou = () => { const r = sala.estado?.refeito; if (r && r.n !== refeito) { refeito = r.n; toast(`${r.quem} regravou. Dá pra ver de novo com a voz nova.`); } lateral(); votar(); if (!ativo()) painel(); if (vouGravar != null && (sala.eu?.vezes || 0) !== vouGravar) { vouGravar = null; if (!ativo() && !prep && !avulsa && sala.linhasDe(sala.pid).length) regravar(); } }, visivel = () => { if (document.hidden && rec) rec.furou = true; };
+  const play = ({ detail }) => tocar(detail.versao), mudou = () => { const r = sala.estado?.refeito; if (r && r.n !== refeito) { refeito = r.n; toast(`${r.quem} mudou a voz. Dá pra ver de novo com a voz nova.`); if (!ativo()) mostrarPlayer(); } lateral(); votar(); if (!ativo()) painel(); if (vouGravar != null && (sala.eu?.vezes || 0) !== vouGravar) { vouGravar = null; if (!ativo() && !prep && !avulsa && sala.linhasDe(sala.pid).length) regravar(); } }, visivel = () => { if (document.hidden && rec) rec.furou = true; };
   const tecla = (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches?.('input:not([type=checkbox]):not([type=range]),select,textarea') || document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase(); if (k === 'f') return telaCheia(video || palanque);
     const f = (ativo() || denovo() && !video && (k === 'k' || k === ' ')) && !prep && !(k.startsWith('arrow') && e.target.type === 'range') && { k: alternar, ' ': !e.target.matches?.('button,summary,input') && alternar, j: () => pular(-5), l: () => pular(5), arrowleft: () => pular(-5), arrowright: () => pular(5), home: () => procurar(0) }[k]; if (f && !(e.repeat && f === alternar)) { e.preventDefault(); palanque.mexeu(); f(); }

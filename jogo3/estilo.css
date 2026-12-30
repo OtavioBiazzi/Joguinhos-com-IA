@@ -337,3 +337,6 @@ select:not([multiple]){appearance:none;-webkit-appearance:none;padding-right:44p
 /* pedaços que só um dos dois mostra: o celular está em celular.css */
 .so-cel.so-cel{display:none}
 @media(min-width:761px){.topo-fim .voz svg{display:none}}
+.ed-papel{display:grid;gap:6px}.ed-papel .btn{justify-self:start}
+/* Gerando: o vídeo continua à mostra, com o andamento embaixo */
+.ed-cobre.assistindo{background:none;place-items:end center}.ed-cobre.assistindo>div{width:min(720px,100%);max-height:45vh;overflow:auto;box-shadow:0 0 0 1px var(--linha),0 18px 60px #000c}.ed-cobre.assistindo h2{font-size:20px}

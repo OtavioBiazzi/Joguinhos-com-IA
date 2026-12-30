@@ -94,7 +94,7 @@ export const erroMic = (e) => ({ NotAllowedError: 'O navegador bloqueou o microf
 export const permissaoMic = async () => { try { return await navigator.permissions.query({ name: 'microphone' }); } catch { return { state: 'prompt' }; } };
 export const listarMics = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId);
 
-const bufs = new WeakMap(), TOM = { cinema: .91, esquilo: 1.55, monstro: .68, crianca: 1.25 };
+const bufs = new WeakMap(), vozeados = new WeakMap(), TOM = { cinema: .91, esquilo: 1.55, monstro: .68, crianca: 1.25 };
 // Muda o tom sem mudar a duração: estica por pedaços que se encaixam e depois acelera.
 function afinar(b, k) {
   const x = b.getChannelData(0), sr = b.sampleRate, J = Math.round(sr * .05), H = J >> 1, busca = Math.round(sr * .009), n = Math.ceil(x.length * k), y = new Float32Array(n + J * 2);
@@ -105,6 +105,13 @@ function afinar(b, k) {
     for (let i = 0; i < J; i++) y[s + i] += (x[at + i] || 0) * jan[i]; ant = at;
   }
   const o = ctx().createBuffer(1, x.length, sr), z = o.getChannelData(0); for (let i = 0; i < z.length; i++) { const p = i * k, a = p | 0; z[i] = y[a] + (y[a + 1] - y[a]) * (p - a); } return o;
+}
+/** Voz e tom num som que já está aberto (a fala original da cena). Devolve o próprio som se não muda nada. */
+export function bufferComVoz(b, fx, tom = 0) {
+  const partes = limparFx(fx).split('+'), genero = partes.find((x) => x === 'mulher' || x === 'homem'), k = partes.reduce((m, x) => m * (TOM[x] || 1), 1) * 2 ** (tom / 12); if (!genero && Math.abs(k - 1) <= .004) return b;
+  let m = vozeados.get(b); if (!m) vozeados.set(b, m = new Map()); const chave = (genero || '') + k.toFixed(4); if (m.has(chave)) return m.get(chave);
+  const o = ctx().createBuffer(1, b.length, b.sampleRate), d = o.getChannelData(0); for (let c = 0; c < b.numberOfChannels; c++) { const x = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] += x[i] / b.numberOfChannels; }
+  if (genero) o.copyToChannel(trocarVoz(d, b.sampleRate, genero), 0); const r = Math.abs(k - 1) > .004 ? afinar(o, k) : o; m.set(chave, r); return r;
 }
 export function bufferDoTake(take) {
   if (!bufs.has(take)) {
@@ -143,17 +150,17 @@ const ecos = new Map();
 function ecoDe(c, s, curva) { const k = s + '|' + curva; if (ecos.has(k)) return ecos.get(k); const n = c.sampleRate * s | 0, ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** curva; } ecos.set(k, ir); return ir; }
 function salao(c, s, curva = 3) { const v = c.createConvolver(); v.buffer = ecoDe(c, s, curva); return v; }
 /** Volume com trava: até 0 dB passa reto; acima disso segura os picos, pra ficar alto sem rasgar. `por(dB)` muda na hora. */
-export function volumeForte(dB, destino) {
+export function volumeForte(dB, destino, trava = false) {
   const c = ctx(), g = c.createGain(), lim = c.createDynamicsCompressor(), post = c.createGain(); lim.threshold.value = -3; lim.knee.value = 0; lim.attack.value = .001; lim.release.value = .12; g.connect(lim).connect(post).connect(destino);
   // O compressor do navegador já devolve volume sozinho (1,71 dB com esses números): `post` desconta.
-  const por = (v, ja) => { const alvo = [[g.gain, v === -Infinity ? 0 : 10 ** (Math.min(ALTO, v) / 20)], [lim.ratio, v > 0 ? 20 : 1], [post.gain, v > 0 ? 10 ** (-1.71 / 20) : 1]]; for (const [p, x] of alvo) if (ja) p.value = x; else p.setTargetAtTime(x, c.currentTime, .015); };
+  const por = (v, ja) => { const alvo = [[g.gain, v === -Infinity ? 0 : 10 ** (Math.min(ALTO, v) / 20)], [lim.ratio, trava || v > 0 ? 20 : 1], [post.gain, trava || v > 0 ? 10 ** (-1.71 / 20) : 1]]; for (const [p, x] of alvo) if (ja) p.value = x; else p.setTargetAtTime(x, c.currentTime, .015); };
   por(dB, true); return { ent: g, por, soltar: () => post.disconnect() };
 }
 export function efeito({ fx, aj }, destino) {
-  const c = ctx(), osc = []; let saida = destino;
+  const c = ctx(), osc = []; let saida = destino, fim = null;
   if (aj) { // vem depois do efeito: grave, agudo, eco e volume, com trava pra não estourar
-    const g = c.createGain(), b = c.createBiquadFilter(), t = c.createBiquadFilter(), lim = c.createDynamicsCompressor(); b.type = 'lowshelf'; b.frequency.value = 220; b.gain.value = aj.grave || 0; t.type = 'highshelf'; t.frequency.value = 3200; t.gain.value = aj.agudo || 0;
-    g.gain.value = 10 ** ((aj.ganho || 0) / 20); lim.threshold.value = -7; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12; b.connect(t).connect(g).connect(lim).connect(destino);
+    fim = volumeForte(aj.ganho || 0, destino, aj.grave > 0 || aj.agudo > 0 || aj.eco > 0); const g = fim.ent, b = c.createBiquadFilter(), t = c.createBiquadFilter(); b.type = 'lowshelf'; b.frequency.value = 220; b.gain.value = aj.grave || 0; t.type = 'highshelf'; t.frequency.value = 3200; t.gain.value = aj.agudo || 0;
+    b.connect(t).connect(g);
     if (aj.eco) { const d = c.createDelay(1), fb = c.createGain(), w = c.createGain(); d.delayTime.value = .22; fb.gain.value = aj.eco / 100 * .6; w.gain.value = aj.eco / 100 * .8; t.connect(d).connect(fb).connect(d); d.connect(w).connect(g); }
     saida = b;
   }

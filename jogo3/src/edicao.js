@@ -1,6 +1,6 @@
 // Motor do editor: a edição é um objeto simples (dá pra guardar e desfazer) e a Montagem toca e gera o vídeo.
 // Tudo é medido no tempo da cena original; as partes dizem quais trechos aparecem e em que ordem.
-import { ALTO, volumeForte, ctx, acordar, atrasoSaida, bufferDoTake, efeito, limparFx, limparAjuste } from './audio.js';
+import { ALTO, volumeForte, bufferComVoz, ctx, acordar, atrasoSaida, bufferDoTake, efeito, limparFx, limparAjuste } from './audio.js';
 import { ajustes } from './ajustes.js';
 import { Palco } from './palco.js';
 import { legendaDe } from './traduzir.js';
@@ -17,15 +17,19 @@ export function criarEdicao(cena, takes) {
   for (const l of cena.lines) for (const t of l.times) ed.clipes.push({ id: novo(ed), k: 'orig', i: l.i, faixa: ORIG, t, de: 0, ate: l.dur });
   return acertar(ed, cena, takes);
 }
+const vozDoTake = (t) => ({ fx: t.fx || '', aj: t.aj ? { ...t.aj, ganho: 0 } : null, vol: t.aj?.ganho || 0 });
 /** Encaixa takes que ainda não estavam na edição (cena nova, ou alguém regravou depois). */
 export function acertar(ed, cena, takes) {
+  // Trocou o efeito na gravação depois de já ter aberto o editor: os clipes acompanham. O que foi mudado só aqui dentro fica.
+  const cara = (t) => JSON.stringify([t.pid, limparFx(t.fx), limparAjuste(t.aj)]), antes = ed.vozes || {}; ed.vozes = {};
+  for (const t of takes) { const k = ed.vozes[t.i] = cara(t); if (antes[t.i] && antes[t.i] !== k) for (const c of ed.clipes) if (c.k === 'take' && c.i === t.i) Object.assign(c, vozDoTake(t), { faixa: 'p:' + t.pid }); }
   // Regravou uma fala que já estava na edição: o clipe inteiro acompanha a gravação nova; o que foi cortado só não passa do fim dela.
   for (const t of takes) if (ed.tinha.includes(t.i)) {
     const total = bufferDoTake(t).duration; for (const c of ed.clipes) if (c.k === 'take' && c.i === t.i && c.total && Math.abs(c.total - total) > .005) { if (!c.de && c.ate >= c.total - .02) c.ate = total; else { c.ate = Math.min(c.ate, total); c.de = Math.min(c.de, Math.max(0, c.ate - .02)); } c.total = total; }
   }
   for (const t of takes) if (!ed.tinha.includes(t.i)) {
     const l = cena.lines[t.i]; if (!l) continue; ed.tinha.push(t.i); const b = bufferDoTake(t);
-    for (const x of l.times) ed.clipes.push({ id: novo(ed), k: 'take', i: t.i, faixa: 'p:' + t.pid, t: x + t.offset, de: 0, ate: b.duration, total: b.duration, fx: t.fx || '', aj: t.aj ? { ...t.aj, ganho: 0 } : null, vol: t.aj?.ganho || 0 });
+    for (const x of l.times) ed.clipes.push({ id: novo(ed), k: 'take', i: t.i, faixa: 'p:' + t.pid, t: x + t.offset, de: 0, ate: b.duration, total: b.duration, ...vozDoTake(t) });
     for (const c of ed.clipes) if (c.k === 'orig' && c.i === t.i) c.mudo = true;
   }
   return ed;
@@ -38,7 +42,7 @@ export function limparEdicao(x, cena, takes) {
   for (const c of x.clipes.slice(0, 2000)) {
     const t = tk.get(c?.i), l = cena.lines[c?.i], dono = { fundo: cena.backing && FUNDO, orig: l && ORIG, take: t && 'p:' + t.pid }[c?.k]; if (!dono) continue;
     const max = c.k === 'fundo' ? cena.backing.duration : c.k === 'orig' ? l.buffer.duration : bufferDoTake(t).duration, de = n(c.de, 0, max), ate = n(c.ate, 0, max, max); if (ate - de < .01) continue;
-    ed.clipes.push({ id: novo(ed), k: c.k, ...(c.k === 'fundo' ? {} : { i: c.i }), faixa: dono, t: n(c.t, -max, fim), de, ate, vol: n(c.vol, -30, ALTO), fi: n(c.fi, 0, 5), fo: n(c.fo, 0, 5), mudo: !!c.mudo, ...(c.k === 'take' ? { total: max, fx: limparFx(c.fx), aj: limparAjuste(c.aj) } : {}) });
+    ed.clipes.push({ id: novo(ed), k: c.k, ...(c.k === 'fundo' ? {} : { i: c.i }), faixa: dono, t: n(c.t, -max, fim), de, ate, vol: n(c.vol, -30, ALTO), fi: n(c.fi, 0, 5), fo: n(c.fo, 0, 5), mudo: !!c.mudo, fx: limparFx(c.fx), aj: limparAjuste(c.aj), ...(c.k === 'take' ? { total: max } : {}) });
   }
   for (const k of new Set(ed.clipes.map((c) => c.faixa))) { const f = x.faixas?.[k]; if (f) ed.faixas[k] = { vol: n(f.vol, -30, ALTO), mudo: !!f.mudo, solo: !!f.solo }; }
   ed.papeis = {}; for (const l of cena.lines) { const v = n(x.papeis?.[l.char], -30, ALTO); if (v) ed.papeis[l.char] = v; }
@@ -79,7 +83,7 @@ export class Montagem {
   }
   /** Som de um clipe, já com o tom do ajuste. */
   buffer(c) {
-    if (c.k === 'fundo') return this.cena.backing; if (c.k === 'musica') return this.musicas.get(c.m); if (c.k === 'orig') return this.cena.lines[c.i].buffer; const tom = c.aj?.tom || 0;
+    if (c.k === 'fundo') return this.cena.backing; if (c.k === 'musica') return this.musicas.get(c.m); const tom = c.aj?.tom || 0; if (c.k === 'orig') return bufferComVoz(this.cena.lines[c.i].buffer, c.fx, tom);
     const chave = c.i + '|' + (c.fx || '') + '|' + tom; let t = this.prontos.get(chave); if (!t) this.prontos.set(chave, t = { ...this.takes.get(c.i), fx: c.fx || '', aj: tom ? { tom } : null }); return bufferDoTake(t);
   }
   // Partes que continuam uma na outra tocam direto, sem salto no vídeo.
@@ -148,14 +152,14 @@ export class Montagem {
     }
     const dur = duracao(ed), luz = Math.min(1, ed.abre ? t / ed.abre : 1, ed.fecha ? (dur - t) / ed.fecha : 1); if (luz < 1) { g.globalAlpha = 1 - Math.max(0, luz); g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 720); g.globalAlpha = 1; }
   }
-  /** Gera o arquivo tocando a edição em silêncio, no tempo dela. */
-  async gerar(ed, avisar, signal) {
+  /** Gera o arquivo tocando a edição, no tempo dela. `ouvir`: com som pra quem está assistindo. */
+  async gerar(ed, avisar, signal, ouvir = false) {
     const mime = FORMATOS.find((f) => window.MediaRecorder?.isTypeSupported(f)); if (!mime) throw new Error('Este navegador não consegue gerar vídeo. Use o Chrome ou o Edge.');
     const dest = ctx().createMediaStreamDestination(), fluxo = new MediaStream([...this.tela.captureStream(FPS).getVideoTracks(), ...dest.stream.getAudioTracks()]), partes = [], r = new MediaRecorder(fluxo, { mimeType: mime, videoBitsPerSecond: 6e6 * ajustes.qualidade ** 2, audioBitsPerSecond: 192000 });
     r.ondataavailable = (e) => e.data.size && partes.push(e.data); let furou = document.hidden; const sumiu = () => { if (document.hidden) furou = true; }; document.addEventListener('visibilitychange', sumiu);
     this.aoParar = (p) => { if (p && r.state === 'recording') r.pause(); else if (!p && r.state === 'paused') r.resume(); };
     try {
-      if (!await this.tocar(ed, 0, { gravarEm: dest, mudo: true })) throw new DOMException('Cancelado', 'AbortError'); const vez = this.vez, dur = this.dur; r.start(1000);
+      if (!await this.tocar(ed, 0, { gravarEm: dest, mudo: !ouvir })) throw new DOMException('Cancelado', 'AbortError'); const vez = this.vez, dur = this.dur; r.start(1000);
       while (this.t < dur) { if (signal.aborted || vez !== this.vez) throw new DOMException('Cancelado', 'AbortError'); if (furou) throw new Error('A aba ficou escondida e o vídeo ia sair falhado. Tente de novo com ela aberta.'); avisar(this.t / dur); await new Promise((k) => setTimeout(k, 30)); }
       const acabou = new Promise((k) => { r.onstop = k; }); r.stop(); await acabou; return new Blob(partes, { type: mime.split(';')[0] });
     } finally { if (r.state !== 'inactive') r.stop(); this.aoParar = null; document.removeEventListener('visibilitychange', sumiu); this.parar(); fluxo.getTracks().forEach((t) => t.stop()); }

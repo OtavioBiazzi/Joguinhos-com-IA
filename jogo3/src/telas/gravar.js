@@ -1,6 +1,6 @@
 import { celular } from '../celular.js';
 import { h, btn, icon, avatar, toast, put, fmtTime, perguntar } from '../ui.js';
-import { ajustes, salvar, contar, vozDe, guardarVozDe } from '../ajustes.js';
+import { VERSAO, ajustes, salvar, contar, vozDe, guardarVozDe } from '../ajustes.js';
 import { mic, Mistura, acordar, bufferDoTake, picosDe, limparAjuste, limparFx, dizerVoz, permissaoMic } from '../audio.js';
 import { Palco } from '../palco.js';
 import { sala } from '../sala.js';
@@ -213,7 +213,9 @@ export function telaGravar({ volta } = {}) {
     ouvir('meu');
   }
   // Cada take já vai pra sala na hora: se alguém encerrar antes, nada se perde.
-  function mandar(i) { const t = meus.get(i); if (!t || mandados.get(i) === t) return; mandados.set(i, t); const x = { ...t, pid: sala.pid }; if (!sala.anfitriao) sala.takes.set(sala.pid + ':' + i, x); sala.agir({ ...x, t: 'take' }); }
+  function mandar(i) { const t = meus.get(i); if (!t || mandados.get(i) === t) return; const era = mandados.get(i), x = { ...t, pid: sala.pid }; mandados.set(i, t); if (!sala.anfitriao) sala.takes.set(sala.pid + ':' + i, x);
+    // Mudou só o efeito: manda só o efeito. Reenviar o áudio de cem falas a cada clique entupia a conexão, e a dublagem abria com a voz velha.
+    if (era?.pcm === t.pcm && era.offset === t.offset && sala.estado.versao === VERSAO) sala.agir({ t: 'voz', i, fx: t.fx, aj: t.aj }); else sala.agir({ ...x, t: 'take' }); }
   const mudadas = () => [...meus].filter(([i, t]) => t !== antes.get(i)).map(([i]) => i);
   tela.mudadas = () => volta ? mudadas().length : 0;
   tela.usar = () => { const l = mudadas(); if (!l.length) return; for (const i of l) { mandar(i); antes.set(i, meus.get(i)); } sala.agir({ t: 'regravei' }); };

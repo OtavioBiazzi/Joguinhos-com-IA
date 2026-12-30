@@ -62,6 +62,7 @@ Diagnóstico: a base é boa (salas, troca de dono, editor e download funcionam).
 - [x] 1.6.7: volume até +40 dB (100x) no editor e na voz, com trava pra não rasgar; 3D do Papagaio não some mais por uma travadinha e ganhou botão de ligar; "Gravar no lugar" só aparece pra quem está parado há um minuto e meio; a voz sai crua do microfone e começa sempre normal
 - [x] 1.7.1: episódio inteiro em .rar (mais de 1 GB) agora abre, com um abridor próprio que lê aos poucos; .rar escolhido na biblioteca já entra na sala e baixa pra todo mundo; Opções abertas por padrão na gravação
 - [x] 1.7.2: volume do microfone no Som, salvo pra sempre, com "Ajustar sozinho"
+- [x] 1.7.3: trocar o efeito depois de ver a dublagem agora aparece no resultado e no editor; trocar efeito não reenvia mais o áudio; editor escolhe vários sons (Ctrl), põe efeito em qualquer áudio e gera o vídeo com você assistindo
 - [ ] Conferir com gente de verdade em PCs diferentes: tela cheia e tradução no Chrome.
 
 ## Fica pra depois
