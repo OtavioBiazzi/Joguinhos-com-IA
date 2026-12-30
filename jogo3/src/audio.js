@@ -9,6 +9,11 @@ export const decodificar = (ab) => ctx().decodeAudioData(ab);
 export const atrasoSaida = () => ctx().outputLatency || ctx().baseLatency || 0;
 const RATE = 24000;
 
+// Volume que a pessoa escolheu pro microfone. Perto do limite a onda dobra em vez de bater no teto, pra não rasgar.
+export const MIC_ALTO = 30;
+export const ganhoMic = () => ajustes.limpaMic ? 1 : 10 ** (Math.max(-12, Math.min(MIC_ALTO, +ajustes.micVolume || 0)) / 20); // limpando, o jogo já nivela sozinho
+export const reforcar = (v, g) => { v *= g; const a = Math.abs(v); return a <= .8 ? v : Math.sign(v) * (.8 + .2 * Math.tanh((a - .8) / .2)); };
+
 export class Mic {
   constructor() { this.nivel = 0; this.pedacos = null; this.ouvintes = new Set(); }
   get vivo() { return this.stream?.getAudioTracks()[0]?.readyState === 'live'; }
@@ -38,8 +43,9 @@ export class Mic {
     const mudo = this.mudo = c.createGain(); mudo.gain.value = 0;
     this.src.connect(this.no).connect(mudo).connect(c.destination); this.retorno = c.createGain(); this.retorno.gain.value = 0; this.src.connect(this.retorno).connect(c.destination);
     this.no.port.onmessage = ({ data }) => {
-      let pico = 0; for (const v of data.pcm) pico = Math.max(pico, Math.abs(v));
-      if (pico) this.chegou = true;
+      const x = data.pcm, g = ganhoMic(); let pico = 0; for (const v of x) pico = Math.max(pico, Math.abs(v));
+      if (pico) this.chegou = true; this.medindo?.push(pico);
+      if (g !== 1) { for (let i = 0; i < x.length; i++) x[i] = reforcar(x[i], g); pico = Math.abs(reforcar(pico, g)); }
       this.nivel = Math.max(pico, this.nivel * .85);
       this.pedacos?.push(data);
       for (const f of this.ouvintes) f(data, pico);
@@ -50,7 +56,14 @@ export class Mic {
     valer(s); if (!this.chegou && c.state === 'running' && !deNovo) { this.desmontar(); return this.ligar(true); }
   }
   // Ouvir a própria voz: só com fone, senão dá microfonia.
-  ouvir(v) { this.retorno?.gain.setTargetAtTime(v ? .9 : 0, ctx().currentTime, .02); }
+  ouvir(v) { this.retorno?.gain.setTargetAtTime(v ? .9 * ganhoMic() : 0, ctx().currentTime, .02); }
+  // Som abaixo disso é silêncio. Sobe junto com o volume, senão o chiado passaria por voz.
+  get silencio() { return 150 * Math.max(1, ganhoMic()); }
+  /** Escuta `ms` e acha o volume que deixa a voz num nível bom. Devolve null se não ouviu ninguém falando. */
+  async medir(ms = 4000) {
+    const l = this.medindo = []; await new Promise((r) => setTimeout(r, ms)); if (this.medindo === l) this.medindo = null;
+    const v = l.sort((a, b) => a - b)[Math.floor(l.length * .95)] || 0; return v < .004 ? null : Math.round(Math.max(-12, Math.min(MIC_ALTO, 20 * Math.log10(.6 / v))));
+  }
   gravar() { this.pedacos = []; }
   // Recorta exatamente o trecho [ini, fim] do relógio do áudio e reduz para 24 kHz.
   async cortar(ini, fim) {

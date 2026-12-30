@@ -201,7 +201,7 @@ export function telaGravar({ volta } = {}) {
     await new Promise((r) => setTimeout(r, 120)); // deixa chegar o último pedaço do microfone
     const pcm = await mic.cortar(a, b).catch(() => null); if (morto) return; parar();
     if (!pcm) { mic.fechar(); abrirMic(); return toast('O microfone não mandou som. Já religuei, tente de novo.', 'erro'); }
-    if (!pcm.some((v) => Math.abs(v) > 150)) toast('Esse take saiu mudo.', 'erro', ['Ver microfone', () => abrirConfig({ aba: 'Som' })]);
+    if (!pcm.some((v) => Math.abs(v) > mic.silencio)) toast('Esse take saiu mudo.', 'erro', ['Ver microfone', () => abrirConfig({ aba: 'Som' })]);
     usados.set(l.i, (usados.get(l.i) || 0) + 1); meus.set(l.i, { i: l.i, pcm: pcm.buffer, rate: 24000, offset: -FOLGA, fx: fx[k] || '', aj: ajs[k] || null, cru: !ajustes.limpaMic }); anotar(l.i, meus.get(l.i));
     if (!volta) mandar(l.i); vivo = []; sala.agir({ t: 'feitas', n: meus.size }); pintar();
   }
